@@ -1,0 +1,122 @@
+{
+  "name": "PA · Sub · Get Panel Notes",
+  "nodes": [
+    {
+      "id": "a86d3d5f-52d4-4bdb-8b10-6d8339ba525d",
+      "name": "Start",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "58dce393-748f-40ec-adff-632cf7bc2e74",
+      "name": "Format",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function parseNote(r) {\n  let title = 'Sin título', body = '';\n  try {\n    const o = JSON.parse(r.tags_object || '');\n    if (o && typeof o === 'object') { title = o.title || title; body = o.body || ''; }\n  } catch {}\n  if (!body && r.content) {\n    const lines = String(r.content).split('\\n');\n    title = lines[0] || title;\n    body = lines.slice(1).join('\\n') || r.content;\n  }\n  return { id: String(r.id), title, body, updated: (r.updatedAt || r.createdAt || '').slice(0, 10) };\n}\nconst notes = $('Get notes').all().map((i) => i.json).filter((r) => r.id)\n  .sort((a, b) => new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt))\n  .map(parseNote);\nreturn [{ json: { ok: true, count: notes.length, notes } }];"
+      }
+    },
+    {
+      "id": "f65aee1d-78ac-4e2d-88ad-35028f41f24d",
+      "name": "Return",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ok",
+              "name": "ok",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "response",
+              "name": "response",
+              "value": "={{ JSON.stringify({ count: $json.count, notes: $json.notes }) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "gpn-get",
+      "name": "Get notes",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        20,
+        300
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_notes"
+        },
+        "filters": {
+          "conditions": []
+        },
+        "matchType": "allConditions",
+        "operation": "get",
+        "returnAll": true
+      }
+    }
+  ],
+  "connections": {
+    "Format": {
+      "main": [
+        [
+          {
+            "node": "Return",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Get notes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get notes": {
+      "main": [
+        [
+          {
+            "node": "Format",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
