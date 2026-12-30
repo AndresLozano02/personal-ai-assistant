@@ -1,0 +1,189 @@
+{
+  "name": "PA · Dispatcher · Email Digest",
+  "nodes": [
+    {
+      "id": "3759e680-1166-4ef4-9a46-426fa1279537",
+      "name": "Daily 18:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 18,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "bfc7ecc0-ea2a-4ab5-b3ac-106a6059755d",
+      "name": "Get owner",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        300,
+        300
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_users"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "active",
+              "condition": "isTrue"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      }
+    },
+    {
+      "id": "11586418-1278-4fcc-b67b-6b4f72b85de4",
+      "name": "Get unread",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        500,
+        300
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "parameters": {
+        "resource": "message",
+        "operation": "getAll",
+        "returnAll": false,
+        "limit": 15,
+        "simple": true,
+        "filters": {
+          "q": "newer_than:1d",
+          "readStatus": "unread"
+        }
+      }
+    },
+    {
+      "id": "94ce4457-e032-47b5-84ac-e93aec1abe5b",
+      "name": "Build digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const owner = $('Get owner').first().json;\nconst msgs = $input.all().map(i => i.json).filter(m => m && (m.subject || m.From || m.from));\nlet t;\nif (!msgs.length) { t = '📬 No tienes correos sin leer recientes.'; }\nelse { t = '📬 Resumen de correos sin leer (' + msgs.length + '):\\n' + msgs.slice(0,15).map(m => { const from = (m.from && m.from.text) || m.From || ''; return '• ' + (m.subject || '(sin asunto)') + (from ? ' — ' + from : ''); }).join('\\n'); }\nreturn [{ json: { chatId: owner.chatId, text: t } }];"
+      }
+    },
+    {
+      "id": "6e3d3654-cfbf-4cb0-877d-90cfcd432c90",
+      "name": "Send digest",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        900,
+        300
+      ],
+      "retryOnFail": true,
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_OF: PA · Sub · Send Telegram (chunked)"
+        },
+        "mode": "once",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $json.chatId }}",
+            "text": "={{ $json.text }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "text",
+              "displayName": "text",
+              "type": "string",
+              "display": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Daily 18:00": {
+      "main": [
+        [
+          {
+            "node": "Get owner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get owner": {
+      "main": [
+        [
+          {
+            "node": "Get unread",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get unread": {
+      "main": [
+        [
+          {
+            "node": "Build digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build digest": {
+      "main": [
+        [
+          {
+            "node": "Send digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
