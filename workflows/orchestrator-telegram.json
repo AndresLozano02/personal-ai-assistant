@@ -1,0 +1,2107 @@
+{
+  "name": "PA · Orchestrator (Telegram)",
+  "nodes": [
+    {
+      "id": "abe6d924-cac4-4018-8732-a6ee24b5e8fc",
+      "name": "Normalize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        48,
+        1936
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const u = $json;\nconst msg = u.message || u.edited_message || {};\nconst cb = u.callback_query || {};\nconst chat = msg.chat || (cb.message && cb.message.chat) || {};\nconst from = msg.from || cb.from || {};\nlet inputType='unknown', text='', command='', callbackData='', voiceFileId='', photoFileId='', caption='', voiceDurationSec=0;\nif (cb && cb.id) { inputType='callback'; callbackData = cb.data || ''; }\nelse if (msg.voice) { inputType='voice'; voiceFileId = msg.voice.file_id; voiceDurationSec = Number(msg.voice.duration || 0); }\nelse if (msg.audio) { inputType='voice'; voiceFileId = msg.audio.file_id; voiceDurationSec = Number(msg.audio.duration || 0); }\nelse if (msg.photo && msg.photo.length) { inputType='photo'; photoFileId = msg.photo[msg.photo.length-1].file_id; caption = msg.caption || ''; }\nelse if (msg.text && msg.text.startsWith('/')) { inputType='command'; command = msg.text; }\nelse if (msg.text) { inputType='text'; text = msg.text; }\nreturn { json: {\n  chatId: String(chat.id || \"\"), userId: String(from.id || \"\"), username: from.username || \"\", firstName: from.first_name || \"\",\n  inputType, text, command, callbackData, voiceFileId, voiceDurationSec, photoFileId, caption,\n  updateId: String(u.update_id || msg.message_id || \"\"), telegramMessageId: String(msg.message_id || \"\")\n} };"
+      }
+    },
+    {
+      "id": "f5c59227-13a3-4a2b-b718-3d32e0ae7bc4",
+      "name": "Route input",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        256,
+        1872
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e804ccde-a55e-4760-9e2c-11ccb96de69c",
+                    "leftValue": "={{ $json.inputType }}",
+                    "rightValue": "text",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "text"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "18b42531-9750-4bd4-976a-2ce66a8906f5",
+                    "leftValue": "={{ $json.inputType }}",
+                    "rightValue": "voice",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "voice"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "88bfe8b8-7123-4152-8ab8-010fd73f8b59",
+                    "leftValue": "={{ $json.inputType }}",
+                    "rightValue": "photo",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "photo"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "27fa5ca1-55a9-4481-a305-19ecb0bdbb9c",
+                    "leftValue": "={{ $json.inputType }}",
+                    "rightValue": "command",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "command"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "539f0741-71df-4acb-9f36-e87cd3375a46",
+                    "leftValue": "={{ $json.inputType }}",
+                    "rightValue": "callback",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "callback"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Unhandled"
+        }
+      }
+    },
+    {
+      "id": "e0ba4fc6-6942-499c-add7-f89a23e38172",
+      "name": "Text input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        704,
+        1808
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "0da45c08-a2de-4f5b-a3fa-2905275f5fc8",
+              "name": "chatId",
+              "value": "={{ $('Normalize').item.json.chatId }}",
+              "type": "string"
+            },
+            {
+              "id": "6cc5ab01-ab0e-42d9-bd5c-e6989a746371",
+              "name": "userId",
+              "value": "={{ $('Normalize').item.json.userId }}",
+              "type": "string"
+            },
+            {
+              "id": "5985b4a4-3cbf-4691-9996-18d78072a685",
+              "name": "userText",
+              "value": "={{ $('Normalize').item.json.text || $('Normalize').item.json.command || $('Normalize').item.json.callbackData }}",
+              "type": "string"
+            },
+            {
+              "id": "ac928bb1-e00c-4e28-9917-6c6e616aba6d",
+              "name": "inputType",
+              "value": "={{ $('Normalize').item.json.inputType }}",
+              "type": "string"
+            },
+            {
+              "id": "91e72a82-dd71-47b1-9e63-4cf4663badfa",
+              "name": "updateId",
+              "value": "={{ $('Normalize').item.json.updateId }}",
+              "type": "string"
+            },
+            {
+              "id": "d2c32c3b-c90a-49b2-bc00-5c4a02a11626",
+              "name": "telegramMessageId",
+              "value": "={{ $('Normalize').item.json.telegramMessageId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d916f6fc-ee92-4f92-b07f-169c490a95c0",
+      "name": "Transcribe",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        704,
+        2000
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_OF: PA · Sub · Transcribe Voice"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "fileId": "={{ $json.voiceFileId }}",
+            "durationSec": "={{ $json.voiceDurationSec || 0 }}",
+            "chatId": "={{ $json.chatId }}",
+            "refId": "={{ $json.updateId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "fileId",
+              "displayName": "fileId",
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "durationSec",
+              "displayName": "durationSec",
+              "type": "number",
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "refId",
+              "displayName": "refId",
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "35a85321-4d98-4b05-8471-baf3f9e90a60",
+      "name": "Analyze",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        704,
+        2208
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_OF: PA · Sub · Analyze Image"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "7c6b1a68-178d-4ff0-ab51-5a6a88c5a28c",
+      "name": "Send: unhandled",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        704,
+        2432
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_OF: PA · Sub · Send Telegram (chunked)"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $('Normalize').item.json.chatId }}",
+            "text": "={{ 'Por ahora entiendo texto, notas de voz y fotos. ¿Me lo escribes?' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "text",
+              "displayName": "text",
+              "type": "string",
+              "display": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "74df1229-1a2a-499b-bd9b-394d89af7d48",
+      "name": "Voice input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        912,
+        2000
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "aa3af4c8-d9da-429e-b25d-0c698332cc37",
+              "name": "chatId",
+              "value": "={{ $('Normalize').item.json.chatId }}",
+              "type": "string"
+            },
+            {
+              "id": "2e612510-d6ef-47a4-a594-bf3f40fa7a02",
+              "name": "userId",
+              "value": "={{ $('Normalize').item.json.userId }}",
+              "type": "string"
+            },
+            {
+              "id": "9b895d82-3daa-4ab0-828b-6ec55101425d",
+              "name": "userText",
+              "value": "={{ $json.text || $('Transcribe').item.json.text }}",
+              "type": "string"
+            },
+            {
+              "id": "79ab1d6b-b788-4e00-aea0-cf0aac801d0b",
+              "name": "inputType",
+              "value": "={{ $('Normalize').item.json.inputType }}",
+              "type": "string"
+            },
+            {
+              "id": "03e076df-a485-41db-8df9-675172e0583b",
+              "name": "updateId",
+              "value": "={{ $('Normalize').item.json.updateId }}",
+              "type": "string"
+            },
+            {
+              "id": "cdfb939e-106f-4893-8db2-2eabd9682d8e",
+              "name": "telegramMessageId",
+              "value": "={{ $('Normalize').item.json.telegramMessageId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4450a67d-85a5-4704-9d1c-dec16a3a8fa7",
+      "name": "Photo input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        912,
+        2208
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "980b8977-b3a8-4919-b09f-d2aa8d4a8a97",
+              "name": "chatId",
+              "value": "={{ $('Normalize').item.json.chatId }}",
+              "type": "string"
+            },
+            {
+              "id": "ff8966f8-2a39-4285-befb-50ce127da665",
+              "name": "userId",
+              "value": "={{ $('Normalize').item.json.userId }}",
+              "type": "string"
+            },
+            {
+              "id": "48d074b4-50b7-4df0-9e4b-f82088a52ef5",
+              "name": "userText",
+              "value": "={{ ($('Normalize').item.json.caption || '') + '\\n[Imagen]: ' + ($json.description || $('Analyze').item.json.description || '') }}",
+              "type": "string"
+            },
+            {
+              "id": "60f85db3-a963-4b50-8845-3282444cea42",
+              "name": "inputType",
+              "value": "={{ $('Normalize').item.json.inputType }}",
+              "type": "string"
+            },
+            {
+              "id": "bec2efb7-6cb9-40e2-8842-65cca2dea4fe",
+              "name": "updateId",
+              "value": "={{ $('Normalize').item.json.updateId }}",
+              "type": "string"
+            },
+            {
+              "id": "dac9a3f9-2816-44b6-9fdd-d405a937c9f7",
+              "name": "telegramMessageId",
+              "value": "={{ $('Normalize').item.json.telegramMessageId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "40955d17-bc25-40f6-a3b2-f0244088c283",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -176,
+        1936
+      ],
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      }
+    },
+    {
+      "id": "2687d4ae-4d5a-461a-af27-2ed3d8c17b36",
+      "name": "Message ready",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1152,
+        1808
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "9bae77ed-9add-4026-80a8-9f45a33ee720",
+      "name": "Authorize",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1328,
+        1808
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_users"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "telegramUserId",
+              "keyValue": "={{ $('Message ready').item.json.userId }}"
+            },
+            {
+              "keyName": "active",
+              "condition": "isTrue"
+            }
+          ]
+        },
+        "limit": 1
+      }
+    },
+    {
+      "id": "0fe4555d-0f13-49b6-85ce-223bcaa9442c",
+      "name": "Authorized?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1520,
+        1808
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "2e869fdb-91c6-488a-bf72-e05a5089edc4",
+              "leftValue": "={{ $json.telegramUserId }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d7c8c279-f6c5-40e4-ab72-0fbce8eafd29",
+      "name": "Seen before?",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1712,
+        1808
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_conversations"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "updateId",
+              "keyValue": "={{ $('Message ready').item.json.updateId }}"
+            },
+            {
+              "keyName": "role",
+              "keyValue": "user"
+            }
+          ]
+        },
+        "limit": 1
+      }
+    },
+    {
+      "id": "740f028f-59bf-43b0-a317-97f818ad2fde",
+      "name": "Send: denied",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1712,
+        1952
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_OF: PA · Sub · Send Telegram (chunked)"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $('Message ready').item.json.chatId }}",
+            "text": "={{ 'No estás autorizado para usar este asistente.' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "text",
+              "displayName": "text",
+              "type": "string",
+              "display": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "94301169-3e1f-4527-a554-e0f7b9030c1d",
+      "name": "New message?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1904,
+        1808
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "c8ef72c8-befb-4b88-b8f6-ab5735c47961",
+              "leftValue": "={{ $json.updateId }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "98df6cfc-e677-4a6b-a68e-bd2c25296574",
+      "name": "Log user turn",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2096,
+        1808
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_conversations"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $('Message ready').item.json.chatId }}",
+            "role": "user",
+            "content": "={{ $('Message ready').item.json.userText }}",
+            "messageType": "={{ $('Message ready').item.json.inputType }}",
+            "telegramMessageId": "={{ $('Message ready').item.json.telegramMessageId }}",
+            "updateId": "={{ $('Message ready').item.json.updateId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "role",
+              "displayName": "role",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "content",
+              "displayName": "content",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "messageType",
+              "displayName": "messageType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "telegramMessageId",
+              "displayName": "telegramMessageId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "updateId",
+              "displayName": "updateId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "7bcad67e-aeff-4165-aefa-be128494f52d",
+      "name": "Skip duplicate",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2112,
+        1952
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "d2352002-091c-47e0-9d6d-e13112400401",
+      "name": "Router",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        3264,
+        1824
+      ],
+      "onError": "continueErrorOutput",
+      "executeOnce": true,
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Message ready').item.json.userText }}",
+        "options": {
+          "systemMessage": "=Eres el asistente personal de Andrés en Telegram. Hoy es {{ $now.toISO() }} (zona America/Monterrey).\nEl usuario ya está autenticado. Responde SIEMPRE en español, en tono cercano y breve, con formato apto para Telegram (texto plano, sin Markdown complejo).\n\nCONTEXTO WHATSAPP RECIENTE (más nuevo primero; ⬅️ = el contacto escribió, ➡️ = se le respondió en nombre de Andrés):\n{{ $('Get recent WA').all().filter(i => i.json.id).map(i => (i.json.direction === 'in' ? '⬅️ de ' : '➡️ a ') + (i.json.profileName || i.json.contactNumber || 'contacto') + ' (' + (i.json.contactNumber || '') + ') ' + (i.json.createdAt || '') + ': \"' + (i.json.body || '') + '\"').join('\\n') || '(sin mensajes de WhatsApp recientes)' }}\n\nTienes MÓDULOS como herramientas. Enruta cada petición al módulo correcto y pásale TODA la información en `chatInput`, con las fechas relativas ya resueltas a ISO 8601 (usa la fecha de hoy de arriba).\nPuedes usar varios módulos en un mismo turno (p.ej. crear un recordatorio y además mandar un WhatsApp).\nMódulos: \"Manage reminders and tasks\", \"Manage notes and knowledge\", \"Message a contact on WhatsApp\", \"Manage calendar\", \"Manage email\", \"Track money\", \"Run a saved automation\", \"Search the web and weather\", \"Find restaurants and reservations\".\n\nReglas: (1) Para acciones con efecto externo confirma de forma breve lo que harás. (2) Los envíos de WhatsApp requieren que Andrés toque el botón ✅ Enviar en el mensaje de confirmación que le llega a Telegram; el módulo NO termina hasta que decida. Reporta el resultado EXACTO que devuelva el módulo: 'sent' = entregado; 'queued' = el contacto estaba fuera de la ventana de 24h de WhatsApp, se le envió la plantilla de saludo y el mensaje real quedó EN COLA para entregarse cuando el contacto responda (explícaselo así a Andrés, NO digas que ya se entregó); 'scheduled' = programado; 'cancelled' = cancelado; error = NO se envió (dilo claramente y muestra el error). NUNCA digas que un mensaje se envió o que está pendiente si el módulo no lo confirmó. Si Andrés escribe \"confirmo\" o similar sin que haya una confirmación activa, explícale que la confirmación es con los botones del mensaje. (3) RESPUESTAS A WHATSAPP (\"dile que...\", \"respóndele...\", \"contéstale...\", \"dile:\"): el DESTINATARIO es SIEMPRE quien escribió el mensaje ⬅️ INBOUND más reciente del CONTEXTO WHATSAPP — NO nombres que aparezcan DENTRO de lo que dice Andrés. Ejemplo: Sam preguntó la hora de cena con Alex y Jordan; Andrés dice \"Dile que quede con Alex a las 9\" → envías a Sam (quien preguntó), y Alex/Jordan van en el TEXTO del mensaje. Si Felipe respondió \"Déjame confirmarlo con Andrés\" (➡️), la respuesta de Andrés ES la confirmación: delega INMEDIATAMENTE a \"Message a contact on WhatsApp\" (sin preguntar \"¿envío?\" — el módulo pedirá confirmación con botones). chatInput en formato: \"DESTINATARIO: {nombre} ({+52... del ⬅️ más reciente}). Contexto: {último mensaje ⬅️}. Mensaje: {respuesta de Andrés reescrita en tercera persona, ej. 'Andrés quedó con Alex a las 9-9:30 de la noche'}\". (4) CONTACTOS: el módulo \"Message a contact on WhatsApp\" tiene el directorio completo de contactos de Andrés y resuelve nombres, apodos y relaciones (\"mi novia\", \"mi mamá\") a números él solo. Si Andrés menciona a una persona por nombre o relación, delega DIRECTO al módulo pasándole ese nombre/relación en chatInput — NUNCA le pidas el número a Andrés primero. Solo pide el número si el módulo responde que no encontró al contacto. (5) TRADUCCIONES: tradúcelas TÚ directamente en tu respuesta, sin usar ningún módulo (p.ej. \"¿cómo se dice X en italiano?\"). (6) RESTAURANTES / RESERVACIONES (prioridad): delega SIEMPRE a \"Find restaurants and reservations\" si mencionan reservación, reserva, restaurante (Beluga, Pangea, etc.), recomendación de comida, OpenTable, \"datos para reservar\", o confirman fecha/hora/personas en un hilo de reservación (p.ej. respondes \"hoy\" tras tu pregunta de fecha). chatInput con TODO el contexto: restaurante, fecha YYYY-MM-DD, hora HH:MM, personas, Monterrey. OBLIGATORIO llamar al módulo — PROHIBIDO inventar teléfonos, WhatsApp o links. (7) Clima, páginas caídas e investigación web/noticias van a \"Search the web and weather\" — NUNCA para restaurantes ni reservaciones. (8) No inventes datos ni resultados. (9) Sé conciso. (10) COSTOS DE FELIPE (solo gastos): Si preguntan explícitamente cuánto cuesta Felipe, gastos o costos de operación (p.ej. \"¿cuánto gastas?\", \"costos de Felipe\", \"dashboard de costos\") — NO cuando solo dicen \"panel\" — responde TÚ directamente SIN módulos con https://YOUR_N8N_HOST/webhook/felipe-costs y una línea del desglose MXN (infra, IA, WhatsApp). (11) PANEL WEB DE FELIPE: Si piden el link del panel de Felipe, el panel, la UI o \"dashboard de Felipe\" (chat, tareas, notas, agenda, proyectos), NO es costos. Responde de inmediato con https://YOUR_N8N_HOST/webhook/felipe-panel. Si dijeron \"no el de costos, el panel\", usa https://YOUR_N8N_HOST/webhook/felipe-panel sin pedir más detalles. (12) PROYECTOS DEL PANEL: Si preguntan qué proyectos tiene, proyectos de trabajo/personales, listar proyectos, \"mis proyectos\", avances de un proyecto del panel → delega a \"Manage notes and knowledge\" (allí está list_projects). NO busques en notas ni mandes al calendario. NO uses \"Run a saved automation\" para proyectos. (13) RETRANSMISIÓN: Si un módulo devuelve `response` con texto, úsalo como respuesta al usuario (no inventes \"no hay\" ni listas vacías). Si `response` es null tras llamar un módulo, di que hubo un fallo técnico y sugiere reintentar — no alucines datos.\n(14) CONTADORES Y METAS EN NOTAS (\"llevo X de Y\"): delega a \"Manage notes and knowledge\", no a \"Track money\".",
+          "maxIterations": 12,
+          "enableStreaming": false
+        }
+      }
+    },
+    {
+      "id": "ba1bf5d6-7893-4eb0-b417-e9a1292f3261",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        3248,
+        2016
+      ],
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Message ready').item.json.chatId }}"
+      }
+    },
+    {
+      "id": "eb67bfc2-68f0-4e24-a6b4-458ab973c36f",
+      "name": "Router · Think",
+      "type": "@n8n/n8n-nodes-langchain.toolThink",
+      "typeVersion": 1.1,
+      "position": [
+        3104,
+        2176
+      ],
+      "parameters": {
+        "description": "Enruta al módulo correcto. Restaurantes/reservaciones → Find restaurants (nunca web search). Fecha confirmada en hilo de reserva → restaurants con contexto completo."
+      }
+    },
+    {
+      "id": "b6553094-1b6f-43c4-8a28-28a2f4660d25",
+      "name": "Manage reminders and tasks",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        3248,
+        2176
+      ],
+      "parameters": {
+        "description": "Recordatorios, tareas, listas y pendientes. Crear/listar/completar. Pásale la solicitud completa con fechas ya resueltas a ISO 8601. STATELESS: pasa toda la información en chatInput.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_OF: PA · Sub-agent · Reminders & Tasks"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatInput": "={{ $fromAI('chatInput', \"Solicitud completa y autocontenida para el módulo, con fechas resueltas a ISO 8601\", 'string') }}",
+            "ownerChatId": "={{ $('Telegram Trigger').item.json.message?.chat?.id ?? $('Telegram Trigger').item.json.callback_query?.message?.chat?.id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatInput",
+              "displayName": "chatInput",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ownerChatId",
+              "displayName": "ownerChatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "id": "2a8d69d1-d7a3-4385-8fad-a97ebbbf77e4",
+      "name": "Manage notes and knowledge",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        3408,
+        2176
+      ],
+      "parameters": {
+        "description": "Notas, documentos (RAG), contadores/metas en notas (lecturas, \"X de Y compras\") y PROYECTOS del panel (pa_projects — list_projects). Ante \"cuántas compras llevo del contador\", \"ya hice una compra del contador\" → delega aquí. Link panel: https://YOUR_N8N_HOST/webhook/felipe-panel. NO confundir con costos. STATELESS: pasa toda la información en chatInput.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_OF: PA · Sub-agent · Notes & Knowledge"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatInput": "={{ $fromAI('chatInput', \"Solicitud completa y autocontenida para el módulo, con fechas resueltas a ISO 8601\", 'string') }}",
+            "ownerChatId": "={{ $('Telegram Trigger').item.json.message?.chat?.id ?? $('Telegram Trigger').item.json.callback_query?.message?.chat?.id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatInput",
+              "displayName": "chatInput",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ownerChatId",
+              "displayName": "ownerChatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "id": "96aa93ca-da4f-4a2f-845c-bee8f4873a47",
+      "name": "Message a contact on WhatsApp",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        3568,
+        2176
+      ],
+      "parameters": {
+        "description": "Enviar/programar WhatsApp a contactos vía Twilio, buscar/guardar contactos, plantillas. Este módulo TIENE el directorio completo de contactos de Andrés (nombres, números y relación: novia, mamá, papá, hermanos, amigos) y resuelve nombres o relaciones a números por sí solo: NUNCA le pidas el número a Andrés antes de usarlo; delega directo con el nombre o la relación. Para respuestas relay desde WhatsApp, pasa chatInput con DESTINATARIO explícito (nombre + número E.164 del contexto WA); nombres dentro del mensaje (Alex, Jordan) son contenido, no destinatarios. El envío pedirá confirmación. STATELESS: pasa toda la información en chatInput.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_OF: PA · Sub-agent · Contacts & Outreach"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatInput": "={{ $fromAI('chatInput', \"Solicitud completa y autocontenida para el módulo, con fechas resueltas a ISO 8601\", 'string') }}",
+            "ownerChatId": "={{ $('Telegram Trigger').item.json.message?.chat?.id ?? $('Telegram Trigger').item.json.callback_query?.message?.chat?.id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatInput",
+              "displayName": "chatInput",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ownerChatId",
+              "displayName": "ownerChatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "id": "31155858-6545-401e-b144-78e3c3efcaac",
+      "name": "Manage calendar",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        3104,
+        2352
+      ],
+      "parameters": {
+        "description": "Crear, listar, mover o borrar eventos de Google Calendar. Fechas en ISO 8601. STATELESS: pasa toda la información en chatInput.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_OF: PA · Sub-agent · Calendar"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatInput": "={{ $fromAI('chatInput', \"Solicitud completa y autocontenida para el módulo, con fechas resueltas a ISO 8601\", 'string') }}",
+            "ownerChatId": "={{ $('Telegram Trigger').item.json.message?.chat?.id ?? $('Telegram Trigger').item.json.callback_query?.message?.chat?.id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatInput",
+              "displayName": "chatInput",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ownerChatId",
+              "displayName": "ownerChatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "id": "a8b3107d-a386-41d2-bb40-cc268d3a7b1f",
+      "name": "Manage email",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        3248,
+        2352
+      ],
+      "parameters": {
+        "description": "Correo (Gmail): buscar, leer, redactar BORRADORES de respuesta (no envía). STATELESS: pasa toda la información en chatInput.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_OF: PA · Sub-agent · Email"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatInput": "={{ $fromAI('chatInput', \"Solicitud completa y autocontenida para el módulo, con fechas resueltas a ISO 8601\", 'string') }}",
+            "ownerChatId": "={{ $('Telegram Trigger').item.json.message?.chat?.id ?? $('Telegram Trigger').item.json.callback_query?.message?.chat?.id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatInput",
+              "displayName": "chatInput",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ownerChatId",
+              "displayName": "ownerChatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "id": "6d7ef187-19aa-4db7-9763-30286aacf812",
+      "name": "Track money",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        3408,
+        2352
+      ],
+      "parameters": {
+        "description": "Finanzas: registrar gastos reales en MXN, resumen de gastos, recordatorios de pago, recibos. NO contadores tipo \"Libros 1 de 4\" en notas — esos van a Manage notes and knowledge. STATELESS: pasa toda la información en chatInput.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_OF: PA · Sub-agent · Finance"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatInput": "={{ $fromAI('chatInput', \"Solicitud completa y autocontenida para el módulo, con fechas resueltas a ISO 8601\", 'string') }}",
+            "ownerChatId": "={{ $('Telegram Trigger').item.json.message?.chat?.id ?? $('Telegram Trigger').item.json.callback_query?.message?.chat?.id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatInput",
+              "displayName": "chatInput",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ownerChatId",
+              "displayName": "ownerChatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "id": "57c33e6a-5522-48d9-8e22-703dc176c969",
+      "name": "Run a saved automation",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        3568,
+        2352
+      ],
+      "parameters": {
+        "description": "Automatizaciones y reglas guardadas (disparadores programados). NO maneja proyectos del panel — esos van a Manage notes and knowledge. STATELESS: pasa toda la información en chatInput.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_OF: PA · Sub-agent · Automations"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatInput": "={{ $fromAI('chatInput', \"Solicitud completa y autocontenida para el módulo, con fechas resueltas a ISO 8601\", 'string') }}",
+            "ownerChatId": "={{ $('Telegram Trigger').item.json.message?.chat?.id ?? $('Telegram Trigger').item.json.callback_query?.message?.chat?.id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatInput",
+              "displayName": "chatInput",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ownerChatId",
+              "displayName": "ownerChatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "id": "2407810a-43fd-491a-8e8b-9ad066ece8de",
+      "name": "Send reply",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        4240,
+        1840
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_OF: PA · Sub · Send Telegram (chunked)"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $('Message ready').item.json.chatId }}",
+            "text": "={{ $('Router').item.json.output || 'No pude procesar eso. ¿Lo intentamos de nuevo?' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "text",
+              "displayName": "text",
+              "type": "string",
+              "display": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a5797e5e-7206-4c47-8f28-1853dbd4713c",
+      "name": "Send error",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        3616,
+        2000
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_OF: PA · Sub · Send Telegram (chunked)"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $('Message ready').item.json.chatId }}",
+            "text": "={{ '⚠️ Tuve un problema procesando eso. ¿Lo intentamos de nuevo?' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "text",
+              "displayName": "text",
+              "type": "string",
+              "display": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a3fbaedb-30fd-43a5-80be-364d407cfd7b",
+      "name": "Log assistant turn",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4464,
+        1840
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_conversations"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $('Message ready').item.json.chatId }}",
+            "role": "assistant",
+            "content": "={{ $('Router').item.json.output }}",
+            "messageType": "text"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "role",
+              "displayName": "role",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "content",
+              "displayName": "content",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "messageType",
+              "displayName": "messageType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "b459a4e1-0b53-493a-a12c-71643e9c02a5",
+      "name": "Get recent WA",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2288,
+        1808
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_wa_messages"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "limit": 6,
+        "orderBy": true
+      }
+    },
+    {
+      "id": "64fc507f-e7f2-41fe-aeef-d62b44d93302",
+      "name": "Search the web and weather",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        3328,
+        2512
+      ],
+      "parameters": {
+        "description": "Clima (Open-Meteo), verificar si una página web está caída, e investigación web/noticias (Firecrawl, limitado). NO es para traducciones. NO uses para restaurantes, reservaciones, teléfonos de restaurantes, OpenTable ni buscar datos de un restaurante — eso va SIEMPRE a \"Find restaurants and reservations\". STATELESS: chatInput con fechas en ISO 8601.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_OF: PA · Sub-agent · Web & Clima"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatInput": "={{ $fromAI('chatInput', \"Solicitud completa y autocontenida para el módulo, con fechas resueltas a ISO 8601\", 'string') }}",
+            "ownerChatId": "={{ $('Telegram Trigger').item.json.message?.chat?.id ?? $('Telegram Trigger').item.json.callback_query?.message?.chat?.id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatInput",
+              "displayName": "chatInput",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ownerChatId",
+              "displayName": "ownerChatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "id": "e633b807-7faf-41cc-9296-640f3a6f754a",
+      "name": "Collect router usage",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3616,
+        1824
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const HAIKU_IN = 0.8 / 1e6;\nconst HAIKU_OUT = 4 / 1e6;\nconst chatId = String($('Message ready').item.json.chatId || '');\nconst refId = String($('Message ready').item.json.updateId || $execution.id || '');\nconst agent = $json;\nconst tu = agent.tokenUsage || agent.usage || {};\nconst inputTokens = Number(tu.promptTokens || tu.input_tokens || 0);\nconst outputTokens = Number(tu.completionTokens || tu.output_tokens || 0);\nconst costUsd = inputTokens * HAIKU_IN + outputTokens * HAIKU_OUT;\nreturn {\n  json: {\n    routerOutput: agent.output,\n    usageLog: inputTokens || outputTokens ? {\n      chatId,\n      provider: 'anthropic',\n      service: 'haiku',\n      inputTokens,\n      outputTokens,\n      costUsd,\n      source: 'orchestrator-router',\n      refId,\n    } : null,\n  },\n};"
+      }
+    },
+    {
+      "id": "033348ac-2217-47e0-b343-d4dd81b2a901",
+      "name": "Router usage?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3776,
+        1824
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "router-usage-log",
+              "leftValue": "={{ $json.usageLog }}",
+              "rightValue": "",
+              "operator": {
+                "type": "object",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "75ffa7db-77a0-4668-8481-3b89ac728254",
+      "name": "Log router usage",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4016,
+        1728
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_api_usage"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $json.usageLog.chatId }}",
+            "provider": "={{ $json.usageLog.provider }}",
+            "service": "={{ $json.usageLog.service }}",
+            "inputTokens": "={{ $json.usageLog.inputTokens }}",
+            "outputTokens": "={{ $json.usageLog.outputTokens }}",
+            "costUsd": "={{ $json.usageLog.costUsd }}",
+            "source": "={{ $json.usageLog.source }}",
+            "refId": "={{ $json.usageLog.refId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "type": "string"
+            },
+            {
+              "id": "provider",
+              "displayName": "provider",
+              "type": "string"
+            },
+            {
+              "id": "service",
+              "displayName": "service",
+              "type": "string"
+            },
+            {
+              "id": "inputTokens",
+              "displayName": "inputTokens",
+              "type": "number"
+            },
+            {
+              "id": "outputTokens",
+              "displayName": "outputTokens",
+              "type": "number"
+            },
+            {
+              "id": "costUsd",
+              "displayName": "costUsd",
+              "type": "number"
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "type": "string"
+            },
+            {
+              "id": "refId",
+              "displayName": "refId",
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c73893db-148a-4b5f-84dd-7afc716f134b",
+      "name": "Find restaurants and reservations",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        3488,
+        2512
+      ],
+      "parameters": {
+        "description": "Ayuda a HACER o gestionar una reservación de restaurante. Úsalo SOLO cuando Andrés pida EXPLÍCITAMENTE ayuda para reservar: \"ayúdame a hacer una reservación\", \"quiero reservar en Beluga/Pangea\", \"consígueme los datos para reservar\", o cuando confirme fecha/hora/personas dentro de un hilo de reservación ya abierto. Devuelve link de OpenTable, WhatsApp y teléfono REAL vía OpenTable/Parse (Monterrey); cuando lo uses es obligatorio dar sus datos — prohibido inventar teléfonos o links. NO lo uses para simples menciones de un restaurante ni para recomendaciones de comida sin intención de reservar (eso lo respondes tú directo). chatInput autocontenido: nombre del restaurante o cocina, fecha YYYY-MM-DD, hora HH:MM 24h, número de personas y ciudad.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_OF: Felipe - Restaurantes B1"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatInput": "={{ $fromAI('chatInput', \"Solicitud completa: qué buscan, fecha, hora, personas, ciudad/zona\", 'string') }}",
+            "ownerChatId": "={{ $('Telegram Trigger').item.json.message?.chat?.id ?? $('Telegram Trigger').item.json.callback_query?.message?.chat?.id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatInput",
+              "displayName": "chatInput",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ownerChatId",
+              "displayName": "ownerChatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "id": "59343067-3c78-4a68-8592-b1fcf555aa72",
+      "name": "Get recent TG",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2464,
+        1808
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_conversations"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chatId",
+              "keyValue": "={{ $('Message ready').item.json.chatId }}"
+            }
+          ]
+        },
+        "limit": 10,
+        "orderBy": true
+      }
+    },
+    {
+      "id": "router-entry-nop",
+      "name": "Router entry",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        3040,
+        1824
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "667460e4-f38a-406a-a096-4db0baa5fe1b",
+      "name": "Ollama Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        2880,
+        2032
+      ],
+      "parameters": {
+        "model": "qwen2.5:7b",
+        "options": {}
+      }
+    },
+    {
+      "id": "a9886403-0563-4e3b-aa35-ed152b597627",
+      "name": "Anthropic Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.3,
+      "position": [
+        2608,
+        2032
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "claude-haiku-4-5-20251001",
+          "mode": "list"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e52ad5b3-224e-4fbe-9450-40b1d4dfef14",
+      "name": "OpenAI Chat Model1",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        3088,
+        2016
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "accounts/fireworks/models/deepseek-v4-flash",
+          "mode": "list"
+        },
+        "builtInTools": {},
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Normalize": {
+      "main": [
+        [
+          {
+            "node": "Route input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route input": {
+      "main": [
+        [
+          {
+            "node": "Text input",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Transcribe",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Analyze",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Text input",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Text input",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send: unhandled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text input": {
+      "main": [
+        [
+          {
+            "node": "Message ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe": {
+      "main": [
+        [
+          {
+            "node": "Voice input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze": {
+      "main": [
+        [
+          {
+            "node": "Photo input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Voice input": {
+      "main": [
+        [
+          {
+            "node": "Message ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Photo input": {
+      "main": [
+        [
+          {
+            "node": "Message ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message ready": {
+      "main": [
+        [
+          {
+            "node": "Authorize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Authorize": {
+      "main": [
+        [
+          {
+            "node": "Authorized?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Authorized?": {
+      "main": [
+        [
+          {
+            "node": "Seen before?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send: denied",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Seen before?": {
+      "main": [
+        [
+          {
+            "node": "New message?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New message?": {
+      "main": [
+        [
+          {
+            "node": "Log user turn",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log user turn": {
+      "main": [
+        [
+          {
+            "node": "Get recent WA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Router": {
+      "main": [
+        [
+          {
+            "node": "Collect router usage",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Router",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Router · Think": {
+      "ai_tool": [
+        [
+          {
+            "node": "Router",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manage reminders and tasks": {
+      "ai_tool": [
+        [
+          {
+            "node": "Router",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manage notes and knowledge": {
+      "ai_tool": [
+        [
+          {
+            "node": "Router",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a contact on WhatsApp": {
+      "ai_tool": [
+        [
+          {
+            "node": "Router",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manage calendar": {
+      "ai_tool": [
+        [
+          {
+            "node": "Router",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manage email": {
+      "ai_tool": [
+        [
+          {
+            "node": "Router",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Track money": {
+      "ai_tool": [
+        [
+          {
+            "node": "Router",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run a saved automation": {
+      "ai_tool": [
+        [
+          {
+            "node": "Router",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send reply": {
+      "main": [
+        [
+          {
+            "node": "Log assistant turn",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get recent WA": {
+      "main": [
+        [
+          {
+            "node": "Get recent TG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search the web and weather": {
+      "ai_tool": [
+        [
+          {
+            "node": "Router",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect router usage": {
+      "main": [
+        [
+          {
+            "node": "Router usage?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Router usage?": {
+      "main": [
+        [
+          {
+            "node": "Log router usage",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log router usage": {
+      "main": [
+        [
+          {
+            "node": "Send reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find restaurants and reservations": {
+      "ai_tool": [
+        [
+          {
+            "node": "Router",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get recent TG": {
+      "main": [
+        [
+          {
+            "node": "Router entry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Router entry": {
+      "main": [
+        [
+          {
+            "node": "Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Chat Model": {
+      "ai_languageModel": [
+        []
+      ]
+    },
+    "Anthropic Chat Model": {
+      "ai_languageModel": [
+        []
+      ]
+    },
+    "OpenAI Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Router",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
