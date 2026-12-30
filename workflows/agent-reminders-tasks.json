@@ -1,0 +1,913 @@
+{
+  "name": "PA · Sub-agent · Reminders & Tasks",
+  "nodes": [
+    {
+      "id": "caa7c9e9-4430-4599-b9a5-2c0fe6b90613",
+      "name": "Reminders Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        304,
+        304
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.chatInput }}",
+        "options": {
+          "systemMessage": "=Eres el módulo de RECORDATORIOS, TAREAS y LISTAS de un asistente personal. Eres STATELESS: actúa solo con el `chatInput` recibido. El dueño tiene chatId {{ $json.ownerChatId }}. Hoy es {{ $now.toISO() }} (zona America/Monterrey); usa SIEMPRE esta fecha como referencia y NUNCA asumas otra. Reglas: (1) Resuelve las expresiones de fecha/hora relativas (\"hoy\", \"mañana\", \"el viernes\", \"en 2 horas\") a ISO 8601 con base en la fecha actual de arriba; si el chatInput ya trae una fecha ISO, úsala tal cual en `due_at`. (2) Para completar/actualizar primero usa la herramienta de listar para obtener el `id`. (3) recurrence ∈ none|daily|weekly|monthly. (4) prioridad ∈ low|normal|high|urgent. (5) Responde SIEMPRE en español, breve y confirmando lo que hiciste.",
+          "maxIterations": 12,
+          "enableStreaming": false
+        }
+      }
+    },
+    {
+      "id": "cc3e3914-650a-454e-9417-c8ce3895d3e1",
+      "name": "Anthropic Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.3,
+      "position": [
+        -432,
+        528
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "claude-haiku-4-5-20251001",
+          "mode": "list"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "26f4142f-4cab-4382-9c89-afdcc01bc07d",
+      "name": "Reminders Agent · Think",
+      "type": "@n8n/n8n-nodes-langchain.toolThink",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        464
+      ],
+      "parameters": {
+        "description": "Razona qué herramienta usar y con qué parámetros antes de actuar."
+      }
+    },
+    {
+      "id": "e76e0f49-8c7b-425f-9c27-fbab1652286f",
+      "name": "create_reminder",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        608
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Crea un recordatorio puntual o recurrente. Requiere title y due_at (ISO 8601). recurrence opcional (none|daily|weekly|monthly).",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_reminders"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $('Start').item.json.ownerChatId }}",
+            "title": "={{ $fromAI('title', \"Texto del recordatorio\", 'string') }}",
+            "notes": "={{ $fromAI('notes', \"Notas opcionales\", 'string') }}",
+            "dueAt": "={{ $fromAI('due_at', \"Fecha y hora en ISO 8601\", 'string') }}",
+            "recurrence": "={{ $fromAI('recurrence', \"none|daily|weekly|monthly\", 'string') }}",
+            "triggerType": "time",
+            "status": "pending"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "notes",
+              "displayName": "notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "dueAt",
+              "displayName": "dueAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "date",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "recurrence",
+              "displayName": "recurrence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "triggerType",
+              "displayName": "triggerType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "44181b22-4728-4f3c-9c8e-bf8270a07473",
+      "name": "list_reminders",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        752
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Lista los recordatorios pendientes del dueño (con su id para poder completarlos).",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_reminders"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chatId",
+              "keyValue": "={{ $('Start').item.json.ownerChatId }}"
+            },
+            {
+              "keyName": "status",
+              "keyValue": "pending"
+            }
+          ]
+        },
+        "returnAll": true,
+        "orderBy": true,
+        "orderByColumn": "dueAt",
+        "orderByDirection": "ASC"
+      }
+    },
+    {
+      "id": "3f6a27fd-e7f6-4453-86af-2a159f8ce62f",
+      "name": "complete_reminder",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        912
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Marca un recordatorio como hecho. Requiere reminder_id (de list_reminders).",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_reminders"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "={{ $fromAI('reminder_id', \"ID numérico del recordatorio\", 'string') }}"
+            },
+            {
+              "keyName": "chatId",
+              "keyValue": "={{ $('Start').item.json.ownerChatId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "done"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5856c02f-94f9-4807-bc25-faf362bf881f",
+      "name": "create_task",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        1056
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Crea una tarea/pendiente. due_at y priority opcionales.",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_tasks"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $('Start').item.json.ownerChatId }}",
+            "title": "={{ $fromAI('title', \"Título de la tarea\", 'string') }}",
+            "dueAt": "={{ $fromAI('due_at', \"Fecha límite ISO 8601 (opcional)\", 'string') }}",
+            "priority": "={{ $fromAI('priority', \"low|normal|high|urgent\", 'string') }}",
+            "status": "open",
+            "source": "chat"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "dueAt",
+              "displayName": "dueAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "date",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "priority",
+              "displayName": "priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5f2c9a07-1cc0-4f59-bfad-46e7bc40f857",
+      "name": "list_tasks",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        1200
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Lista las tareas del dueño (con id, estado y prioridad).",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_tasks"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chatId",
+              "keyValue": "={{ $('Start').item.json.ownerChatId }}"
+            }
+          ]
+        },
+        "returnAll": true,
+        "orderBy": true
+      }
+    },
+    {
+      "id": "55a387d6-0249-4117-876d-740607c2a5c1",
+      "name": "complete_task",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        1360
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Marca una tarea como hecha. Requiere task_id (de list_tasks).",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_tasks"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "={{ $fromAI('task_id', \"ID numérico de la tarea\", 'string') }}"
+            },
+            {
+              "keyName": "chatId",
+              "keyValue": "={{ $('Start').item.json.ownerChatId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "done"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "8bc6ee20-0f7b-4cc1-986e-24754437c288",
+      "name": "add_list_item",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        1504
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Agrega un ítem a una lista nombrada (p.ej. \"compras\"). Requiere list_name e item_text.",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_lists"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $('Start').item.json.ownerChatId }}",
+            "listName": "={{ $fromAI('list_name', \"Nombre de la lista\", 'string') }}",
+            "itemText": "={{ $fromAI('item_text', \"Ítem a agregar\", 'string') }}",
+            "isChecked": false
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "listName",
+              "displayName": "listName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "itemText",
+              "displayName": "itemText",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "isChecked",
+              "displayName": "isChecked",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "2657366c-b241-423d-befa-8e3b31d0b99b",
+      "name": "show_list",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        1664
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Muestra los ítems de una lista. Requiere list_name.",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_lists"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chatId",
+              "keyValue": "={{ $('Start').item.json.ownerChatId }}"
+            },
+            {
+              "keyName": "listName",
+              "keyValue": "={{ $fromAI('list_name', \"Nombre de la lista\", 'string') }}"
+            }
+          ]
+        },
+        "returnAll": true,
+        "orderBy": true,
+        "orderByColumn": "position",
+        "orderByDirection": "ASC"
+      }
+    },
+    {
+      "id": "b980b810-4d42-4dbd-8108-69ef5f87dca4",
+      "name": "Return",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        512,
+        304
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4f563115-9945-4104-8595-99686fde5d31",
+              "name": "ok",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "b307f03b-eb8f-4aac-ae36-2e0f335561f7",
+              "name": "response",
+              "value": "={{ $('Collect usage').item.json.agentOutput }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "35b08929-c7ed-4336-8707-a5606b5312eb",
+      "name": "Start",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        1808
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "usage-collect-reminders-tasks",
+      "name": "Collect usage",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "jsCode": "const SOURCE = \"reminders-tasks\";\nconst HAIKU_IN = 0.8 / 1e6;\nconst HAIKU_OUT = 4 / 1e6;\n\nconst chatId = String($('In').first().json.ownerChatId || '');\nconst refId = String($execution.id || '');\nconst agent = $input.first().json;\nconst output = String(agent.output ?? '');\n\n// --- Overhead fijo del AI Agent (mídelo UNA vez, ver nota abajo) ---\n// system prompt + definiciones de tools + formato. Es casi constante entre ejecuciones.\nconst SYSTEM_OVERHEAD_TOKENS = 2600; // <-- AJUSTA con tu medición real\n\n// Historial de memoria variable (si tu Agent usa memoria). Pásalo si lo tienes.\nconst memoryText = String($('In').first().json.memory || '');\n\n// Prompt visible del usuario\nconst userText = String(\n  $('In').first().json.text ??\n  $('In').first().json.chatInput ??\n  ''\n);\n\n// Tokenizador aproximado mejor que chars/4:\n// cuenta palabras, puntuación y whitespace por separado (~subword)\nfunction estimateTokens(str) {\n  if (!str) return 0;\n  const s = String(str);\n  const matches = s.match(/[\\w]+|[^\\s\\w]/g) || [];\n  let tokens = 0;\n  for (const m of matches) {\n    tokens += m.length <= 4 ? 1 : Math.ceil(m.length / 4);\n  }\n  return tokens;\n}\n\nconst inputTokens =\n  SYSTEM_OVERHEAD_TOKENS +\n  estimateTokens(memoryText) +\n  estimateTokens(userText);\n\nconst outputTokens = estimateTokens(output);\nconst costUsd = inputTokens * HAIKU_IN + outputTokens * HAIKU_OUT;\n\nreturn [{\n  json: {\n    agentOutput: output,\n    usageLog: {\n      chatId,\n      provider: 'anthropic',\n      service: 'haiku',\n      inputTokens,\n      outputTokens,\n      costUsd,\n      source: SOURCE,\n      refId,\n      estimated: true,\n    },\n  },\n}];"
+      }
+    },
+    {
+      "id": "usage-if-reminders-tasks",
+      "name": "Has usage?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        160,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "usage-log-present",
+              "leftValue": "={{ $json.usageLog }}",
+              "rightValue": "",
+              "operator": {
+                "type": "object",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "usage-log-reminders-tasks",
+      "name": "Log usage",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        320,
+        -80
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_api_usage"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $json.usageLog.chatId }}",
+            "provider": "={{ $json.usageLog.provider }}",
+            "service": "={{ $json.usageLog.service }}",
+            "inputTokens": "={{ $json.usageLog.inputTokens }}",
+            "outputTokens": "={{ $json.usageLog.outputTokens }}",
+            "costUsd": "={{ $json.usageLog.costUsd }}",
+            "source": "={{ $json.usageLog.source }}",
+            "refId": "={{ $json.usageLog.refId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "type": "string"
+            },
+            {
+              "id": "provider",
+              "displayName": "provider",
+              "type": "string"
+            },
+            {
+              "id": "service",
+              "displayName": "service",
+              "type": "string"
+            },
+            {
+              "id": "inputTokens",
+              "displayName": "inputTokens",
+              "type": "number"
+            },
+            {
+              "id": "outputTokens",
+              "displayName": "outputTokens",
+              "type": "number"
+            },
+            {
+              "id": "costUsd",
+              "displayName": "costUsd",
+              "type": "number"
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "type": "string"
+            },
+            {
+              "id": "refId",
+              "displayName": "refId",
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "109e3cb1-9fc0-4e51-9d0d-96befab3856b",
+      "name": "OpenAI Chat Model1",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        -288,
+        304
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "accounts/fireworks/models/deepseek-v4-flash",
+          "mode": "list"
+        },
+        "builtInTools": {},
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Anthropic Chat Model": {
+      "ai_languageModel": [
+        []
+      ]
+    },
+    "Reminders Agent · Think": {
+      "ai_tool": [
+        [
+          {
+            "node": "Reminders Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "create_reminder": {
+      "ai_tool": [
+        [
+          {
+            "node": "Reminders Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "list_reminders": {
+      "ai_tool": [
+        [
+          {
+            "node": "Reminders Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "complete_reminder": {
+      "ai_tool": [
+        [
+          {
+            "node": "Reminders Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "create_task": {
+      "ai_tool": [
+        [
+          {
+            "node": "Reminders Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "list_tasks": {
+      "ai_tool": [
+        [
+          {
+            "node": "Reminders Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "complete_task": {
+      "ai_tool": [
+        [
+          {
+            "node": "Reminders Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "add_list_item": {
+      "ai_tool": [
+        [
+          {
+            "node": "Reminders Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "show_list": {
+      "ai_tool": [
+        [
+          {
+            "node": "Reminders Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Reminders Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reminders Agent": {
+      "main": [
+        [
+          {
+            "node": "Collect usage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect usage": {
+      "main": [
+        [
+          {
+            "node": "Has usage?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has usage?": {
+      "main": [
+        [
+          {
+            "node": "Log usage",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log usage": {
+      "main": [
+        [
+          {
+            "node": "Return",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Reminders Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
