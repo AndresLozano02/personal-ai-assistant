@@ -1,0 +1,1614 @@
+{
+  "name": "PA · Sub · Send WhatsApp (Twilio)",
+  "nodes": [
+    {
+      "id": "635f71bb-fedd-491b-9e1a-fd5d108c406c",
+      "name": "Start",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -256,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "266f26dc-4237-4464-b64a-d97828c4111a",
+      "name": "Needs approval?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -48,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "cond-need",
+              "leftValue": "={{ $json.requireApproval }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "7a70c872-cad0-4eb7-884a-ee880ced1f04",
+      "name": "Ask approval (Telegram)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        192,
+        -160
+      ],
+      "parameters": {
+        "operation": "sendAndWait",
+        "chatId": "={{ $('Start').item.json.chatId }}",
+        "message": "={{ '¿Enviar WhatsApp a ' + ($('Start').item.json.contactName || $('Start').item.json.toNumber) + '?\\n\\n' + $('Start').item.json.body }}",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "✅ Enviar",
+            "disapproveLabel": "❌ Cancelar"
+          }
+        },
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "8d0487a3-13c2-4fe6-9262-982b424cf5aa",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        400,
+        -160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "cond-appr",
+              "leftValue": "={{ $json.data.approved }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "3d8c9067-0fc2-46c3-b57e-bb1f17ed4bfe",
+      "name": "Send now?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        624,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "cond-now",
+              "leftValue": "={{ $('Start').item.json.scheduledFor }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4dc37101-01a9-49e9-82f8-abfe78ecdb5d",
+      "name": "Return: cancelled",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        624,
+        -304
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "rc1",
+              "name": "ok",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "rc2",
+              "name": "status",
+              "value": "cancelled",
+              "type": "string"
+            },
+            {
+              "id": "rc3",
+              "name": "message",
+              "value": "Envío cancelado por el usuario.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "13aed22c-2931-47a7-9ad0-a4b6a5925fb1",
+      "name": "Uses template?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        848,
+        -128
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-tmpl",
+              "leftValue": "={{ $('Start').item.json.contentSid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "b927694a-e238-491d-ab3a-0fb2d98b9a44",
+      "name": "Twilio: WhatsApp template",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1072,
+        -384
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.twilio.com/2010-04-01/Accounts/YOUR_TWILIO_ACCOUNT_SID/Messages.json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "From",
+              "value": "whatsapp:+15550000000"
+            },
+            {
+              "name": "To",
+              "value": "=whatsapp:{{ $('Start').item.json.toNumber }}"
+            },
+            {
+              "name": "ContentSid",
+              "value": "={{ $('Start').item.json.contentSid }}"
+            },
+            {
+              "name": "ContentVariables",
+              "value": "={{ $('Start').item.json.contentVariables }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "24fb6227-a7b1-43f1-a2c3-bf4a5d47b1fb",
+      "name": "Is reply?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1040,
+        48
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-reply",
+              "leftValue": "={{ $('Start').item.json.purpose }}",
+              "rightValue": "reply",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "0dfa1b22-ae78-4884-a8d3-bcee42a27b4a",
+      "name": "Has media?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1248,
+        -160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "cond-media",
+              "leftValue": "={{ $('Start').item.json.mediaUrl }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "0d11dacc-5d46-47e7-a633-22d7bfa39095",
+      "name": "Get contact window",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1248,
+        128
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_contacts"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "whatsappNumber",
+              "condition": "like",
+              "keyValue": "={{ '%' + $('Start').item.json.toNumber.replace(/[^0-9]/g,'').slice(-10) + '%' }}"
+            }
+          ]
+        },
+        "limit": 1
+      }
+    },
+    {
+      "id": "258f6446-16e8-4c3b-a13f-a424c0a5b4b3",
+      "name": "Within 24h?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1440,
+        128
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-w1",
+              "leftValue": "={{ $json.lastInboundAt }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "cond-w2",
+              "leftValue": "={{ $json.lastInboundAt }}",
+              "rightValue": "={{ $now.minus({ hours: 24 }).toISO() }}",
+              "operator": {
+                "type": "dateTime",
+                "operation": "after"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "faf00b20-fcf9-4061-bd7f-2328eace3cd8",
+      "name": "Log: scheduled",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        848,
+        208
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_outbox_messages"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $('Start').item.json.chatId }}",
+            "contactId": "={{ $('Start').item.json.contactId }}",
+            "contactName": "={{ $('Start').item.json.contactName }}",
+            "toNumber": "={{ $('Start').item.json.toNumber }}",
+            "body": "={{ $('Start').item.json.body }}",
+            "channel": "whatsapp",
+            "status": "scheduled",
+            "scheduledFor": "={{ $('Start').item.json.scheduledFor }}",
+            "purpose": "={{ $('Start').item.json.purpose || 'adhoc' }}",
+            "idempotencyKey": "={{ $('Start').item.json.chatId + ':' + $('Start').item.json.toNumber + ':' + $('Start').item.json.scheduledFor }}",
+            "replyReceived": false
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "contactId",
+              "displayName": "contactId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "contactName",
+              "displayName": "contactName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "toNumber",
+              "displayName": "toNumber",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "body",
+              "displayName": "body",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "channel",
+              "displayName": "channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "scheduledFor",
+              "displayName": "scheduledFor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "date",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "purpose",
+              "displayName": "purpose",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "idempotencyKey",
+              "displayName": "idempotencyKey",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "replyReceived",
+              "displayName": "replyReceived",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "196bdca4-f4b5-4e3b-967c-510e95d722ab",
+      "name": "Return: scheduled",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1072,
+        208
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "rsc1",
+              "name": "ok",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "rsc2",
+              "name": "status",
+              "value": "scheduled",
+              "type": "string"
+            },
+            {
+              "id": "rsc3",
+              "name": "message",
+              "value": "={{ 'Programado para ' + $('Start').item.json.scheduledFor }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "9ab18c44-7b90-473c-b94e-87b9c3f589a3",
+      "name": "Twilio: WhatsApp text",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        1472,
+        -256
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "parameters": {
+        "from": "+15550000000",
+        "to": "={{ $('Start').item.json.toNumber }}",
+        "toWhatsapp": true,
+        "message": "={{ $('Start').item.json.body }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "95e13392-1c0b-44e2-90d6-484af171a06e",
+      "name": "Twilio: WhatsApp media (HTTP)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1472,
+        -96
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.twilio.com/2010-04-01/Accounts/YOUR_TWILIO_ACCOUNT_SID/Messages.json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "From",
+              "value": "whatsapp:+15550000000"
+            },
+            {
+              "name": "To",
+              "value": "=whatsapp:{{ $('Start').item.json.toNumber }}"
+            },
+            {
+              "name": "Body",
+              "value": "={{ $('Start').item.json.body }}"
+            },
+            {
+              "name": "MediaUrl",
+              "value": "={{ $('Start').item.json.mediaUrl }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "717bad85-b08a-44c7-b025-14c494bb244b",
+      "name": "Log: sent",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1712,
+        -208
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_outbox_messages"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $('Start').item.json.chatId }}",
+            "contactId": "={{ $('Start').item.json.contactId }}",
+            "contactName": "={{ $('Start').item.json.contactName }}",
+            "toNumber": "={{ $('Start').item.json.toNumber }}",
+            "body": "={{ $('Start').item.json.body }}",
+            "mediaUrl": "={{ $('Start').item.json.mediaUrl }}",
+            "channel": "whatsapp",
+            "status": "sent",
+            "purpose": "={{ $('Start').item.json.purpose || 'adhoc' }}",
+            "twilioSid": "={{ $json.sid }}",
+            "sentAt": "={{ $now.toISO() }}",
+            "replyReceived": false
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "contactId",
+              "displayName": "contactId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "contactName",
+              "displayName": "contactName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "toNumber",
+              "displayName": "toNumber",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "body",
+              "displayName": "body",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "mediaUrl",
+              "displayName": "mediaUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "channel",
+              "displayName": "channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "purpose",
+              "displayName": "purpose",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "twilioSid",
+              "displayName": "twilioSid",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "sentAt",
+              "displayName": "sentAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "date",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "replyReceived",
+              "displayName": "replyReceived",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "518898e9-a77c-4f75-8919-44f47384b6ac",
+      "name": "Log: failed",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1712,
+        -48
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_outbox_messages"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $('Start').item.json.chatId }}",
+            "toNumber": "={{ $('Start').item.json.toNumber }}",
+            "body": "={{ $('Start').item.json.body }}",
+            "channel": "whatsapp",
+            "status": "failed",
+            "purpose": "={{ $('Start').item.json.purpose || 'adhoc' }}",
+            "lastError": "={{ ($json.error && $json.error.message) || $json.error_message || JSON.stringify($json).slice(0,300) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "toNumber",
+              "displayName": "toNumber",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "body",
+              "displayName": "body",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "channel",
+              "displayName": "channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "purpose",
+              "displayName": "purpose",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "lastError",
+              "displayName": "lastError",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "751ac8d0-7262-44cb-b06d-12cc9adff65c",
+      "name": "Return: sent",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1920,
+        -208
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "rs1",
+              "name": "ok",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "rs2",
+              "name": "status",
+              "value": "sent",
+              "type": "string"
+            },
+            {
+              "id": "rs3",
+              "name": "twilioSid",
+              "value": "={{ $json.twilioSid || $json.sid }}",
+              "type": "string"
+            },
+            {
+              "id": "rs4",
+              "name": "message",
+              "value": "={{ 'Enviado a ' + ($('Start').item.json.contactName || $('Start').item.json.toNumber) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "8cf98c31-e2d1-4f47-8ac4-fd3ce0bbf9da",
+      "name": "Return: failed",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1920,
+        -48
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "rf1",
+              "name": "ok",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "rf2",
+              "name": "error",
+              "value": "twilio_send_failed",
+              "type": "string"
+            },
+            {
+              "id": "rf3",
+              "name": "message",
+              "value": "No se pudo enviar el WhatsApp. Revisa el número y la credencial de Twilio.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "7c0093e9-7013-4c7e-872b-00d2cfee52cb",
+      "name": "Check waiting queue",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1648,
+        336
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_outbox_messages"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "waiting_window"
+            },
+            {
+              "keyName": "toNumber",
+              "condition": "like",
+              "keyValue": "={{ '%' + $('Start').item.json.toNumber.replace(/[^0-9]/g,'').slice(-10) + '%' }}"
+            }
+          ]
+        },
+        "limit": 1
+      }
+    },
+    {
+      "id": "ebe2b2cf-3694-43a4-a1c3-d90b51ac75ca",
+      "name": "Greeting already sent?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1856,
+        336
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-gw1",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "432e2688-e31f-418a-8002-d75c56ef5287",
+      "name": "Get greeting template",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2064,
+        432
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_message_templates"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "templateKey",
+              "condition": "eq",
+              "keyValue": "greeting_default"
+            }
+          ]
+        },
+        "limit": 1
+      }
+    },
+    {
+      "id": "2962d81c-fdea-4f95-9677-b50d6d277c03",
+      "name": "Twilio: send greeting",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2272,
+        432
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.twilio.com/2010-04-01/Accounts/YOUR_TWILIO_ACCOUNT_SID/Messages.json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "From",
+              "value": "whatsapp:+15550000000"
+            },
+            {
+              "name": "To",
+              "value": "=whatsapp:{{ $('Start').item.json.toNumber }}"
+            },
+            {
+              "name": "ContentSid",
+              "value": "={{ $('Get greeting template').item.json.twilioContentSid }}"
+            },
+            {
+              "name": "ContentVariables",
+              "value": "={{ JSON.stringify({ '1': (($('Start').item.json.contactName || '').trim().split(' ')[0] || 'amigo'), '2': ($('Get greeting template').item.json.variables_object_2 || 'Felipe'), '3': ($('Get greeting template').item.json.variables_object_3 || 'Andrés') }) }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "08e693f0-19b3-46a4-9ad0-1eb0c02b0ae4",
+      "name": "Queue: waiting window",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2272,
+        208
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_outbox_messages"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $('Start').item.json.chatId }}",
+            "contactId": "={{ $('Start').item.json.contactId }}",
+            "contactName": "={{ $('Start').item.json.contactName }}",
+            "toNumber": "={{ $('Start').item.json.toNumber }}",
+            "body": "={{ $('Start').item.json.body }}",
+            "mediaUrl": "={{ $('Start').item.json.mediaUrl }}",
+            "channel": "whatsapp",
+            "status": "waiting_window",
+            "purpose": "={{ $('Start').item.json.purpose || 'adhoc' }}",
+            "replyReceived": false
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "contactId",
+              "displayName": "contactId",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "contactName",
+              "displayName": "contactName",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "toNumber",
+              "displayName": "toNumber",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "body",
+              "displayName": "body",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "mediaUrl",
+              "displayName": "mediaUrl",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "channel",
+              "displayName": "channel",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "purpose",
+              "displayName": "purpose",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "replyReceived",
+              "displayName": "replyReceived",
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "b5c8952c-1b28-4c0d-a9e3-5e0dabd1f417",
+      "name": "Return: queued",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2480,
+        208
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "rq1",
+              "name": "ok",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "rq2",
+              "name": "status",
+              "value": "queued",
+              "type": "string"
+            },
+            {
+              "id": "rq3",
+              "name": "message",
+              "value": "={{ 'El contacto ' + ($('Start').item.json.contactName || $('Start').item.json.toNumber) + ' está fuera de la ventana de 24h de WhatsApp. Se le envió la plantilla de saludo (presentación de Felipe) y el mensaje quedó EN COLA: se enviará automáticamente en cuanto el contacto responda. El mensaje original NO se ha entregado todavía.' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b2c3d4-rem-wa-sched",
+      "name": "Insert panel reminder",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1072,
+        208
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_reminders"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $('Start').item.json.chatId }}",
+            "title": "={{ 'WhatsApp → ' + ($('Start').item.json.contactName || $('Start').item.json.toNumber) }}",
+            "notes": "={{ ($('Start').item.json.body || '').slice(0, 500) }}",
+            "dueAt": "={{ $('Start').item.json.scheduledFor }}",
+            "recurrence": "none",
+            "triggerType": "whatsapp_scheduled",
+            "contextMeta_object": "={{ JSON.stringify({ outboxId: $('Log: scheduled').item.json.id, toNumber: $('Start').item.json.toNumber, contactName: $('Start').item.json.contactName || '', body: $('Start').item.json.body || '' }) }}",
+            "status": "pending",
+            "targetContactId": "={{ $('Start').item.json.contactId || '' }}"
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Needs approval?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs approval?": {
+      "main": [
+        [
+          {
+            "node": "Ask approval (Telegram)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send now?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask approval (Telegram)": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Send now?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return: cancelled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send now?": {
+      "main": [
+        [
+          {
+            "node": "Uses template?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log: scheduled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Uses template?": {
+      "main": [
+        [
+          {
+            "node": "Twilio: WhatsApp template",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is reply?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Twilio: WhatsApp template": {
+      "main": [
+        [
+          {
+            "node": "Log: sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log: failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is reply?": {
+      "main": [
+        [
+          {
+            "node": "Has media?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get contact window",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has media?": {
+      "main": [
+        [
+          {
+            "node": "Twilio: WhatsApp text",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Twilio: WhatsApp media (HTTP)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get contact window": {
+      "main": [
+        [
+          {
+            "node": "Within 24h?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Within 24h?": {
+      "main": [
+        [
+          {
+            "node": "Has media?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check waiting queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Twilio: WhatsApp text": {
+      "main": [
+        [
+          {
+            "node": "Log: sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log: failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Twilio: WhatsApp media (HTTP)": {
+      "main": [
+        [
+          {
+            "node": "Log: sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log: failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log: sent": {
+      "main": [
+        [
+          {
+            "node": "Return: sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log: failed": {
+      "main": [
+        [
+          {
+            "node": "Return: failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check waiting queue": {
+      "main": [
+        [
+          {
+            "node": "Greeting already sent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Greeting already sent?": {
+      "main": [
+        [
+          {
+            "node": "Queue: waiting window",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get greeting template",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get greeting template": {
+      "main": [
+        [
+          {
+            "node": "Twilio: send greeting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Twilio: send greeting": {
+      "main": [
+        [
+          {
+            "node": "Queue: waiting window",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log: failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Queue: waiting window": {
+      "main": [
+        [
+          {
+            "node": "Return: queued",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log: scheduled": {
+      "main": [
+        [
+          {
+            "node": "Insert panel reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert panel reminder": {
+      "main": [
+        [
+          {
+            "node": "Return: scheduled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
