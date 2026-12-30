@@ -1,0 +1,264 @@
+{
+  "name": "PA · Dispatcher · Follow-ups",
+  "nodes": [
+    {
+      "id": "a92ab181-0d89-4eb9-aff0-e3a5b2e9f989",
+      "name": "Daily 09:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -400,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "24136b2a-2608-4725-8306-04ff1bd841e7",
+      "name": "Get owner",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -200,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_users"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "active",
+              "condition": "isTrue"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      }
+    },
+    {
+      "id": "a8a59c4d-35de-4476-b8e4-94155a88c550",
+      "name": "Get awaiting",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_outbox_messages"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chatId",
+              "condition": "eq",
+              "keyValue": "={{ $('Get owner').item.json.chatId }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "sent"
+            },
+            {
+              "keyName": "replyReceived",
+              "condition": "isFalse"
+            },
+            {
+              "keyName": "purpose",
+              "condition": "neq",
+              "keyValue": "reply"
+            },
+            {
+              "keyName": "sentAt",
+              "condition": "lte",
+              "keyValue": "={{ $now.minus({ days: 2 }).toISO() }}"
+            },
+            {
+              "keyName": "sentAt",
+              "condition": "gte",
+              "keyValue": "={{ $now.minus({ days: 7 }).toISO() }}"
+            }
+          ]
+        },
+        "returnAll": true
+      }
+    },
+    {
+      "id": "0014c349-ca15-48ec-8b51-42b2549a7f8b",
+      "name": "Build nudge",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        200,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const owner = $('Get owner').first().json;\nconst rows = $input.all().map(i => i.json).filter(r => r && r.toNumber);\nlet t = ''; let count = rows.length;\nif (count) { t = '🔔 Sin respuesta (2–7 días) de ' + count + ' contacto(s):\\n' + rows.slice(0,20).map(r => '• ' + (r.contactName || r.toNumber) + ': \"' + String(r.body||'').slice(0,60) + '\"').join('\\n'); }\nreturn [{ json: { chatId: owner.chatId, text: t, count } }];"
+      }
+    },
+    {
+      "id": "6d511577-e40c-44d9-95fe-8bda7ca8a928",
+      "name": "Any pending?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        400,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "eba252eb-d9a8-40e2-89f2-92f032bff201",
+              "leftValue": "={{ $json.count }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "0ba0f4d0-8e43-4c38-b167-2d7b02c1bed6",
+      "name": "Send nudge",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        600,
+        -80
+      ],
+      "retryOnFail": true,
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_OF: PA · Sub · Send Telegram (chunked)"
+        },
+        "mode": "once",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $json.chatId }}",
+            "text": "={{ $json.text }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "text",
+              "displayName": "text",
+              "type": "string",
+              "display": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Daily 09:00": {
+      "main": [
+        [
+          {
+            "node": "Get owner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get owner": {
+      "main": [
+        [
+          {
+            "node": "Get awaiting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get awaiting": {
+      "main": [
+        [
+          {
+            "node": "Build nudge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build nudge": {
+      "main": [
+        [
+          {
+            "node": "Any pending?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any pending?": {
+      "main": [
+        [
+          {
+            "node": "Send nudge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
