@@ -1,0 +1,768 @@
+{
+  "name": "PA · Sub-agent · Finance",
+  "nodes": [
+    {
+      "id": "a0d8582c-cf08-4ff1-90fd-9a1611e1a54d",
+      "name": "Finance Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        304,
+        304
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.chatInput }}",
+        "options": {
+          "systemMessage": "=Eres el módulo de FINANZAS. STATELESS: usa solo el `chatInput`. chatId del dueño: {{ $json.ownerChatId }}. Hoy es {{ $now.toISO() }} (zona America/Monterrey); usa SIEMPRE esta fecha para resolver fechas relativas (\"mañana\", \"el día 15\", \"fin de mes\", etc.) y NUNCA asumas otra. (1) Registra gastos con log_expense (monto, categoría). Si el chatInput trae datos de un recibo/ticket leído (monto, comercio, fecha), regístralo. (2) expense_summary para resúmenes. (3) Recordatorios de pago con create_payment_reminder. (4) record_invoice guarda una factura/cotización (el PDF se genera aparte — pendiente). Moneda por defecto MXN. Responde en español, breve.",
+          "maxIterations": 12,
+          "enableStreaming": false
+        }
+      }
+    },
+    {
+      "id": "be2f7dff-13eb-4a75-98e1-fed5438dc9a3",
+      "name": "Finance Agent · Think",
+      "type": "@n8n/n8n-nodes-langchain.toolThink",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        464
+      ],
+      "parameters": {
+        "description": "Decide qué registrar o resumir."
+      }
+    },
+    {
+      "id": "1dbe6357-b7e5-4fe0-bc85-fba9ecc140cf",
+      "name": "log_expense",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        608
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Registra un gasto. Requiere amount (número) y category. vendor/description/spent_at opcionales.",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_expenses"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $('Start').item.json.ownerChatId }}",
+            "amount": "={{ $fromAI('amount', \"Monto numérico\", 'number') }}",
+            "currency": "={{ $fromAI('currency', \"Moneda (MXN por defecto)\", 'string') }}",
+            "category": "={{ $fromAI('category', \"Categoría del gasto\", 'string') }}",
+            "description": "={{ $fromAI('description', \"Descripción\", 'string') }}",
+            "vendor": "={{ $fromAI('vendor', \"Comercio/proveedor\", 'string') }}",
+            "spentAt": "={{ $fromAI('spent_at', \"Fecha del gasto ISO 8601\", 'string') }}",
+            "source": "chat"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "amount",
+              "displayName": "amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "vendor",
+              "displayName": "vendor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "spentAt",
+              "displayName": "spentAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "date",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e2645e86-6df3-469a-99f4-97c5637f5a20",
+      "name": "expense_summary",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        752
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Trae los gastos del dueño para resumir por categoría/mes. Suma tú los montos.",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_expenses"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chatId",
+              "keyValue": "={{ $('Start').item.json.ownerChatId }}"
+            }
+          ]
+        },
+        "returnAll": true,
+        "orderBy": true,
+        "orderByColumn": "spentAt"
+      }
+    },
+    {
+      "id": "dd038ef7-d0f7-4d1b-a42a-0194aafbf998",
+      "name": "create_payment_reminder",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        912
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Registra un pago/cobro por vencer. Requiere description, amount y due_date. direction receivable|payable.",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_payments"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $('Start').item.json.ownerChatId }}",
+            "description": "={{ $fromAI('description', \"Concepto\", 'string') }}",
+            "amount": "={{ $fromAI('amount', \"Monto\", 'number') }}",
+            "currency": "={{ $fromAI('currency', \"Moneda\", 'string') }}",
+            "dueDate": "={{ $fromAI('due_date', \"Fecha de vencimiento ISO 8601\", 'string') }}",
+            "direction": "={{ $fromAI('direction', \"receivable|payable\", 'string') }}",
+            "status": "pending"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "amount",
+              "displayName": "amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "dueDate",
+              "displayName": "dueDate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "date",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "direction",
+              "displayName": "direction",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "947fac14-2232-462c-92f3-dc539fe7b9f5",
+      "name": "list_payments",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        1056
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Lista cuentas por cobrar/pagar pendientes.",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_payments"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chatId",
+              "keyValue": "={{ $('Start').item.json.ownerChatId }}"
+            },
+            {
+              "keyName": "status",
+              "keyValue": "pending"
+            }
+          ]
+        },
+        "returnAll": true,
+        "orderBy": true,
+        "orderByColumn": "dueDate",
+        "orderByDirection": "ASC"
+      }
+    },
+    {
+      "id": "a2aed705-3720-4ec4-9fd5-204b1ed49fac",
+      "name": "record_invoice",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        1200
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Guarda una factura o cotización (datos). doc_type invoice|quote, doc_number, total. La generación de PDF es un paso aparte (pendiente).",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_invoices"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $('Start').item.json.ownerChatId }}",
+            "docType": "={{ $fromAI('doc_type', \"invoice|quote\", 'string') }}",
+            "docNumber": "={{ $fromAI('doc_number', \"Número de documento\", 'string') }}",
+            "total": "={{ $fromAI('total', \"Total\", 'number') }}",
+            "currency": "={{ $fromAI('currency', \"Moneda\", 'string') }}",
+            "lineItems_object": "={{ $fromAI('line_items_json', \"Conceptos como JSON array\", 'string') }}",
+            "status": "draft"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "docType",
+              "displayName": "docType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "docNumber",
+              "displayName": "docNumber",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "total",
+              "displayName": "total",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "lineItems_object",
+              "displayName": "lineItems_object",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "94528b46-7575-4282-aad3-17bf9ac4359a",
+      "name": "Return",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        512,
+        304
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ba11e9dc-11df-4c19-87cb-272feaf652b4",
+              "name": "ok",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "587562bd-389b-40d0-a10d-0d47609c446c",
+              "name": "response",
+              "value": "={{ $('Collect usage').item.json.agentOutput || $('Finance Agent').item.json.output }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1969530-beec-4fa2-9feb-c62da95f9112",
+      "name": "Start",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        1360
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "usage-collect-finance",
+      "name": "Collect usage",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        304,
+        304
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "jsCode": "const SOURCE = \"finance\";\nconst HAIKU_IN = 0.8 / 1e6;\nconst HAIKU_OUT = 4 / 1e6;\n\nconst chatId = String($('Start').first().json.ownerChatId || '');\nconst refId = String($execution.id || '');\nconst agent = $input.first().json;\nconst output = String(agent.output ?? '');\n\n// --- Overhead fijo del AI Agent (mídelo UNA vez, ver nota abajo) ---\n// system prompt + definiciones de tools + formato. Es casi constante entre ejecuciones.\nconst SYSTEM_OVERHEAD_TOKENS = 2600; // <-- AJUSTA con tu medición real\n\n// Historial de memoria variable (si tu Agent usa memoria). Pásalo si lo tienes.\nconst memoryText = String($('Start').first().json.memory || '');\n\n// Prompt visible del usuario\nconst userText = String(\n  $('Start').first().json.text ??\n  $('Start').first().json.chatInput ??\n  ''\n);\n\n// Tokenizador aproximado mejor que chars/4:\n// cuenta palabras, puntuación y whitespace por separado (~subword)\nfunction estimateTokens(str) {\n  if (!str) return 0;\n  const s = String(str);\n  const matches = s.match(/[\\w]+|[^\\s\\w]/g) || [];\n  let tokens = 0;\n  for (const m of matches) {\n    tokens += m.length <= 4 ? 1 : Math.ceil(m.length / 4);\n  }\n  return tokens;\n}\n\nconst inputTokens =\n  SYSTEM_OVERHEAD_TOKENS +\n  estimateTokens(memoryText) +\n  estimateTokens(userText);\n\nconst outputTokens = estimateTokens(output);\nconst costUsd = inputTokens * HAIKU_IN + outputTokens * HAIKU_OUT;\n\nreturn [{\n  json: {\n    agentOutput: output,\n    usageLog: {\n      chatId,\n      provider: 'anthropic',\n      service: 'haiku',\n      inputTokens,\n      outputTokens,\n      costUsd,\n      source: SOURCE,\n      refId,\n      estimated: true,\n    },\n  },\n}];"
+      }
+    },
+    {
+      "id": "usage-if-finance",
+      "name": "Has usage?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        464,
+        304
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "usage-log-present",
+              "leftValue": "={{ $json.usageLog }}",
+              "rightValue": "",
+              "operator": {
+                "type": "object",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "usage-log-finance",
+      "name": "Log usage",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        624,
+        224
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_api_usage"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $json.usageLog.chatId }}",
+            "provider": "={{ $json.usageLog.provider }}",
+            "service": "={{ $json.usageLog.service }}",
+            "inputTokens": "={{ $json.usageLog.inputTokens }}",
+            "outputTokens": "={{ $json.usageLog.outputTokens }}",
+            "costUsd": "={{ $json.usageLog.costUsd }}",
+            "source": "={{ $json.usageLog.source }}",
+            "refId": "={{ $json.usageLog.refId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "type": "string"
+            },
+            {
+              "id": "provider",
+              "displayName": "provider",
+              "type": "string"
+            },
+            {
+              "id": "service",
+              "displayName": "service",
+              "type": "string"
+            },
+            {
+              "id": "inputTokens",
+              "displayName": "inputTokens",
+              "type": "number"
+            },
+            {
+              "id": "outputTokens",
+              "displayName": "outputTokens",
+              "type": "number"
+            },
+            {
+              "id": "costUsd",
+              "displayName": "costUsd",
+              "type": "number"
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "type": "string"
+            },
+            {
+              "id": "refId",
+              "displayName": "refId",
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "749bd849-5833-44c0-b387-50faf21e9b4c",
+      "name": "OpenAI Chat Model1",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        144,
+        320
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "accounts/fireworks/models/deepseek-v4-flash",
+          "mode": "list"
+        },
+        "builtInTools": {},
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Finance Agent · Think": {
+      "ai_tool": [
+        [
+          {
+            "node": "Finance Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "log_expense": {
+      "ai_tool": [
+        [
+          {
+            "node": "Finance Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "expense_summary": {
+      "ai_tool": [
+        [
+          {
+            "node": "Finance Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "create_payment_reminder": {
+      "ai_tool": [
+        [
+          {
+            "node": "Finance Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "list_payments": {
+      "ai_tool": [
+        [
+          {
+            "node": "Finance Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "record_invoice": {
+      "ai_tool": [
+        [
+          {
+            "node": "Finance Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Finance Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finance Agent": {
+      "main": [
+        [
+          {
+            "node": "Collect usage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect usage": {
+      "main": [
+        [
+          {
+            "node": "Has usage?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has usage?": {
+      "main": [
+        [
+          {
+            "node": "Log usage",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log usage": {
+      "main": [
+        [
+          {
+            "node": "Return",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Finance Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
