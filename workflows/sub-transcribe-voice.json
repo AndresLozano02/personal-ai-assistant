@@ -1,0 +1,303 @@
+{
+  "name": "PA · Sub · Transcribe Voice",
+  "nodes": [
+    {
+      "id": "b6ecc771-f2e1-4780-b5c1-4e2819b7009f",
+      "name": "Telegram: download file",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        300,
+        300
+      ],
+      "retryOnFail": true,
+      "parameters": {
+        "resource": "file",
+        "fileId": "={{ $json.fileId }}",
+        "additionalFields": {}
+      }
+    },
+    {
+      "id": "94163d97-4518-4eb1-8074-6cb54d4351f0",
+      "name": "Transcribe a recording",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [
+        500,
+        300
+      ],
+      "parameters": {
+        "resource": "audio",
+        "operation": "transcribe",
+        "options": {}
+      }
+    },
+    {
+      "id": "3b3451b1-4640-4350-ba8e-68c160853578",
+      "name": "Start",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "fileId",
+              "type": "string"
+            },
+            {
+              "name": "durationSec",
+              "type": "number"
+            },
+            {
+              "name": "chatId",
+              "type": "string"
+            },
+            {
+              "name": "refId",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "db891465-9e42-4d53-9ac5-c2721ccb990a",
+      "name": "Return",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        700,
+        300
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f42392dc-1ac4-4f6b-88d7-e90b612b98ff",
+              "name": "ok",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "fc15f505-a457-4c14-912c-eb190ff79e52",
+              "name": "text",
+              "value": "={{ $('Build usage').item.json.text }}",
+              "type": "string"
+            },
+            {
+              "id": "367bc89e-e568-4fae-832b-11e10f7d2dc6",
+              "name": "message",
+              "value": "transcrito",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f1a2b3c4-d5e6-4789-a012-3456789abcde",
+      "name": "Build usage",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const WHISPER_USD_PER_SEC = 0.03 / 260;\nconst durationSec = Number($('Start').item.json.durationSec || 0);\nconst chatId = String($('Start').item.json.chatId || '');\nconst refId = String($('Start').item.json.refId || '');\nconst audioSeconds = durationSec > 0 ? durationSec : 0;\nconst costUsd = audioSeconds * WHISPER_USD_PER_SEC;\nreturn {\n  json: {\n    text: $json.text,\n    usageLog: audioSeconds > 0 ? {\n      chatId,\n      provider: 'openai',\n      service: 'whisper',\n      audioSeconds,\n      costUsd,\n      source: 'transcribe-voice',\n      refId,\n    } : null,\n  },\n};"
+      }
+    },
+    {
+      "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+      "name": "Has usage?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "usage-log-present",
+              "leftValue": "={{ $json.usageLog }}",
+              "rightValue": "",
+              "operator": {
+                "type": "object",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
+      "name": "Log usage",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        -80
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_api_usage"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $json.usageLog.chatId }}",
+            "provider": "={{ $json.usageLog.provider }}",
+            "service": "={{ $json.usageLog.service }}",
+            "audioSeconds": "={{ $json.usageLog.audioSeconds }}",
+            "costUsd": "={{ $json.usageLog.costUsd }}",
+            "source": "={{ $json.usageLog.source }}",
+            "refId": "={{ $json.usageLog.refId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "type": "string"
+            },
+            {
+              "id": "provider",
+              "displayName": "provider",
+              "type": "string"
+            },
+            {
+              "id": "service",
+              "displayName": "service",
+              "type": "string"
+            },
+            {
+              "id": "audioSeconds",
+              "displayName": "audioSeconds",
+              "type": "number"
+            },
+            {
+              "id": "costUsd",
+              "displayName": "costUsd",
+              "type": "number"
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "type": "string"
+            },
+            {
+              "id": "refId",
+              "displayName": "refId",
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Telegram: download file": {
+      "main": [
+        [
+          {
+            "node": "Transcribe a recording",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Telegram: download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe a recording": {
+      "main": [
+        [
+          {
+            "node": "Build usage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build usage": {
+      "main": [
+        [
+          {
+            "node": "Has usage?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has usage?": {
+      "main": [
+        [
+          {
+            "node": "Log usage",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log usage": {
+      "main": [
+        [
+          {
+            "node": "Return",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
