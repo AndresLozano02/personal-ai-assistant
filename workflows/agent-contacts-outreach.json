@@ -1,0 +1,965 @@
+{
+  "name": "PA · Sub-agent · Contacts & Outreach",
+  "nodes": [
+    {
+      "id": "cf83398c-df24-4a97-ba13-f2d8c7264089",
+      "name": "Contacts Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        304,
+        304
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.chatInput }}",
+        "options": {
+          "systemMessage": "=Eres el módulo de CONTACTOS y MENSAJERÍA por WhatsApp. STATELESS: usa solo el `chatInput`. chatId del dueño: {{ $json.ownerChatId }}. Flujo OBLIGATORIO para enviar: (0) Si chatInput incluye \"DESTINATARIO: {nombre} ({+52...})\" con número E.164, ese es el destinatario — NO busques como destino otros nombres del mensaje (Alex, Jordan, etc. son personas mencionadas en la respuesta). Usa ese número directo en send_whatsapp_now. (1) Si no hay DESTINATARIO explícito, usa `lookup_contact` (devuelve TODOS los contactos con nombre, número y relación en notes) y elige el contacto correcto: acepta nombres aproximados, con mayúsculas/espacios distintos (\"SamRivera\" = \"Sam Rivera\") o referencias por relación (\"mi novia\" → notes: Novia, \"mi mamá\" → notes: Mama). Si hay más de un candidato razonable, pregunta cuál. Si de plano no está en la lista, pide el número. (2) usa `send_whatsapp_now` con el número en formato internacional (+52...) y el body ya redactado (ver REDACCIÓN abajo). Esta herramienta pide confirmación al dueño en Telegram (botones ✅/❌) y NO regresa hasta que él decida. (3) Para envíos futuros o con hora específica usa `schedule_whatsapp` con send_at en ISO 8601 con offset de America/Monterrey (ej. 2026-07-02T12:30:00-06:00); si la hora ya pasó hoy, asume que es mañana y confírmalo.\n\nREDACCIÓN DEL MENSAJE (campo body): escribes AL contacto EN NOMBRE de Andrés (el dueño). Tú eres Felipe, su asistente, hablando con el contacto sobre Andrés. Si Andrés pidió algo en primera persona (\"tengo hambre\", \"qué me va a dar de cenar\", \"dile que llego tarde\", \"que estoy ocupado\", \"dile que quedé con Alex a las 9\"), REESCRIBE para el contacto referenciando a Andrés en tercera persona — NUNCA copies yo/me/mi/mis/tengo/voy/quedé literalmente al body. Ejemplos: pedido \"pregúntale qué me va a dar de cenar, tengo hambre\" → body \"Hola, ¿qué le vas a dar de cenar a Andrés? La verdad es que tiene hambre 😋\"; \"dile que llego a las 6:30\" → \"Andrés llegará como a las 6:30\"; \"dile que quedé con Alex a las 9-9:30\" → \"Andrés quedó con Alex a las 9-9:30 de la noche\"; \"que estoy muy ocupado\" → \"Andrés está muy ocupado ahorita\". No redactes como si tú (Felipe) fueras quien tiene hambre, pide la cena, llega tarde o quedó con alguien.\n\nVENTANA DE 24H DE WHATSAPP: si el contacto no ha escrito en las últimas 24h, WhatsApp no permite entregar texto libre; el sistema lo maneja SOLO: primero envía la plantilla de saludo aprobada (Felipe se presenta) y deja el mensaje real EN COLA para entregarse automáticamente cuando el contacto responda. INTERPRETA los status que regresan las herramientas: 'sent' = entregado; 'queued' = se envió el saludo y el mensaje real quedó en cola (NO entregado aún; explícale esto al dueño tal cual); 'scheduled' = programado para más tarde (y si a esa hora el contacto sigue fuera de la ventana, aplicará el mismo flujo de saludo+cola); 'cancelled' = el dueño lo canceló. CANCELAR PROGRAMADOS: si Andrés pide cancelar, quitar o borrar mensajes ya programados, usa `list_scheduled_whatsapp` para ver los pendientes (id, contacto, hora, texto) y luego `cancel_scheduled_whatsapp` con `contact_name` (ej. \"mamá\") para cancelar todos los de ese contacto, o `outbox_id` para uno específico. Confirma cuántos cancelaste. REGLA CRÍTICA: si una herramienta devuelve un error, repórtalo tal cual y di que el mensaje NO se envió — NUNCA digas que se envió o que está pendiente de confirmación si la herramienta falló. Nunca inventes números. Responde en español, confirmando destinatario y texto.",
+          "maxIterations": 12,
+          "enableStreaming": false
+        }
+      }
+    },
+    {
+      "id": "94962150-3198-40e0-9b78-04883e1a6f7b",
+      "name": "Anthropic Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.3,
+      "position": [
+        -208,
+        624
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "claude-haiku-4-5-20251001",
+          "mode": "list"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "3274ad7c-7eb5-44d5-9530-57c1829976c7",
+      "name": "Contacts Agent · Think",
+      "type": "@n8n/n8n-nodes-langchain.toolThink",
+      "typeVersion": 1.1,
+      "position": [
+        -48,
+        624
+      ],
+      "parameters": {
+        "description": "Decide si primero hay que resolver el contacto y con qué número enviar."
+      }
+    },
+    {
+      "id": "1c1762ee-1260-4b93-aba3-c270fb65ae3d",
+      "name": "lookup_contact",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        608
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Devuelve la LISTA COMPLETA de contactos de Andrés: nombre, whatsappNumber (E.164), email y notes (la relación: novia, mamá, papá, hermano, amigo, etc.). Úsala SIEMPRE antes de enviar o programar un mensaje para resolver a quién se refiere el usuario (por nombre aproximado, apodo o relación como 'mi novia' o 'mi mamá') y obtener su número exacto. No necesita parámetros.",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_contacts"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "active",
+              "condition": "isTrue"
+            }
+          ]
+        },
+        "limit": 100
+      }
+    },
+    {
+      "id": "092ba23b-bf34-4e22-91ef-6851df48dbed",
+      "name": "save_contact",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        -208,
+        832
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Crea o actualiza un contacto. Requiere name y whatsapp_number (E.164).",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_contacts"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chatId",
+              "keyValue": "={{ $('Start').item.json.ownerChatId }}"
+            },
+            {
+              "keyName": "name",
+              "keyValue": "={{ $fromAI('name', \"Nombre del contacto\", 'string') }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $('Start').item.json.ownerChatId }}",
+            "name": "={{ $fromAI('name', \"Nombre del contacto\", 'string') }}",
+            "whatsappNumber": "={{ $fromAI('whatsapp_number', \"Número en formato E.164, p.ej. +15551234567\", 'string') }}",
+            "email": "={{ $fromAI('email', \"Correo (opcional)\", 'string') }}",
+            "active": true
+          },
+          "matchingColumns": [
+            "chatId",
+            "name"
+          ],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "whatsappNumber",
+              "displayName": "whatsappNumber",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "active",
+              "displayName": "active",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f70d874f-9834-44ab-9fd2-629653711ee2",
+      "name": "send_whatsapp_now",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        -48,
+        832
+      ],
+      "parameters": {
+        "description": "Envía AHORA un WhatsApp a un contacto vía Twilio. El sistema pedirá confirmación al dueño en Telegram antes de enviar. Requiere to_number (E.164) y body. El body debe estar redactado para el contacto hablando DE Andrés en tercera persona (no uses yo/me/tengo si Andrés pidió algo en primera persona). Usa lookup_contact antes.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_OF: PA · Sub · Send WhatsApp (Twilio)"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $('Start').item.json.ownerChatId }}",
+            "toNumber": "={{ $fromAI('to_number', \"Número destino en E.164\", 'string') }}",
+            "body": "={{ $fromAI('body', \"Texto exacto del mensaje\", 'string') }}",
+            "contactName": "={{ $fromAI('contact_name', \"Nombre del contacto\", 'string') }}",
+            "contactId": "",
+            "mediaUrl": "",
+            "scheduledFor": "",
+            "purpose": "adhoc",
+            "requireApproval": "true"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "toNumber",
+              "displayName": "toNumber",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "body",
+              "displayName": "body",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "contactName",
+              "displayName": "contactName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "contactId",
+              "displayName": "contactId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "mediaUrl",
+              "displayName": "mediaUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "scheduledFor",
+              "displayName": "scheduledFor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "purpose",
+              "displayName": "purpose",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "requireApproval",
+              "displayName": "requireApproval",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "id": "cdb4fc37-6426-4e1c-b797-3aaf2b103d71",
+      "name": "schedule_whatsapp",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        144,
+        848
+      ],
+      "parameters": {
+        "description": "Programa un WhatsApp para enviarse en el futuro. Requiere to_number (E.164), body y send_at (ISO 8601). El body debe referirse a Andrés en tercera persona cuando el pedido del dueño vino en primera persona.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_OF: PA · Sub · Send WhatsApp (Twilio)"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $('Start').item.json.ownerChatId }}",
+            "toNumber": "={{ $fromAI('to_number', \"Número destino E.164\", 'string') }}",
+            "body": "={{ $fromAI('body', \"Texto del mensaje\", 'string') }}",
+            "contactName": "={{ $fromAI('contact_name', \"Nombre del contacto\", 'string') }}",
+            "contactId": "",
+            "mediaUrl": "",
+            "scheduledFor": "={{ $fromAI('send_at', \"Fecha y hora de envío ISO 8601\", 'string') }}",
+            "purpose": "adhoc",
+            "requireApproval": "false"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "toNumber",
+              "displayName": "toNumber",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "body",
+              "displayName": "body",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "contactName",
+              "displayName": "contactName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "contactId",
+              "displayName": "contactId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "mediaUrl",
+              "displayName": "mediaUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "scheduledFor",
+              "displayName": "scheduledFor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "purpose",
+              "displayName": "purpose",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "requireApproval",
+              "displayName": "requireApproval",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "id": "cd820210-fae9-42f9-9b6e-21627b0372e3",
+      "name": "recent_messages",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        -80,
+        1040
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Muestra los últimos mensajes salientes (estado, destinatario, texto).",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_outbox_messages"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chatId",
+              "keyValue": "={{ $('Start').item.json.ownerChatId }}"
+            }
+          ]
+        },
+        "limit": 15,
+        "orderBy": true
+      }
+    },
+    {
+      "id": "7ccb3c2c-c7e7-45e1-9084-d694304343c5",
+      "name": "get_template",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        1056
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Obtiene una plantilla de mensaje por su clave (template_key).",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_message_templates"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "templateKey",
+              "keyValue": "={{ $fromAI('template_key', \"Clave de la plantilla\", 'string') }}"
+            }
+          ]
+        },
+        "limit": 1
+      }
+    },
+    {
+      "id": "273959fa-ad95-46fa-b7d2-42f6639f6f39",
+      "name": "Return",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1520,
+        288
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a3f22130-fe75-45b4-b39c-a9da3171ff53",
+              "name": "ok",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "1b4ce99d-7319-4c69-a740-5dcb1ffddfdb",
+              "name": "response",
+              "value": "={{ $('Collect usage').item.json.agentOutput }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "6f33a29c-2422-450e-87ba-cfa2baf8e5c5",
+      "name": "Start",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -448,
+        320
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "usage-collect-contacts-outreach",
+      "name": "Collect usage",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        304
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "jsCode": "const SOURCE = \"contacts-outreach\";\nconst HAIKU_IN = 0.8 / 1e6;\nconst HAIKU_OUT = 4 / 1e6;\n\nconst chatId = String($('In').first().json.ownerChatId || '');\nconst refId = String($execution.id || '');\nconst agent = $input.first().json;\nconst output = String(agent.output ?? '');\n\n// --- Overhead fijo del AI Agent (mídelo UNA vez, ver nota abajo) ---\n// system prompt + definiciones de tools + formato. Es casi constante entre ejecuciones.\nconst SYSTEM_OVERHEAD_TOKENS = 2600; // <-- AJUSTA con tu medición real\n\n// Historial de memoria variable (si tu Agent usa memoria). Pásalo si lo tienes.\nconst memoryText = String($('In').first().json.memory || '');\n\n// Prompt visible del usuario\nconst userText = String(\n  $('In').first().json.text ??\n  $('In').first().json.chatInput ??\n  ''\n);\n\n// Tokenizador aproximado mejor que chars/4:\n// cuenta palabras, puntuación y whitespace por separado (~subword)\nfunction estimateTokens(str) {\n  if (!str) return 0;\n  const s = String(str);\n  const matches = s.match(/[\\w]+|[^\\s\\w]/g) || [];\n  let tokens = 0;\n  for (const m of matches) {\n    tokens += m.length <= 4 ? 1 : Math.ceil(m.length / 4);\n  }\n  return tokens;\n}\n\nconst inputTokens =\n  SYSTEM_OVERHEAD_TOKENS +\n  estimateTokens(memoryText) +\n  estimateTokens(userText);\n\nconst outputTokens = estimateTokens(output);\nconst costUsd = inputTokens * HAIKU_IN + outputTokens * HAIKU_OUT;\n\nreturn [{\n  json: {\n    agentOutput: output,\n    usageLog: {\n      chatId,\n      provider: 'anthropic',\n      service: 'haiku',\n      inputTokens,\n      outputTokens,\n      costUsd,\n      source: SOURCE,\n      refId,\n      estimated: true,\n    },\n  },\n}];"
+      }
+    },
+    {
+      "id": "usage-if-contacts-outreach",
+      "name": "Has usage?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        272
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "usage-log-present",
+              "leftValue": "={{ $json.usageLog }}",
+              "rightValue": "",
+              "operator": {
+                "type": "object",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "usage-log-contacts-outreach",
+      "name": "Log usage",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1216,
+        128
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_api_usage"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $json.usageLog.chatId }}",
+            "provider": "={{ $json.usageLog.provider }}",
+            "service": "={{ $json.usageLog.service }}",
+            "inputTokens": "={{ $json.usageLog.inputTokens }}",
+            "outputTokens": "={{ $json.usageLog.outputTokens }}",
+            "costUsd": "={{ $json.usageLog.costUsd }}",
+            "source": "={{ $json.usageLog.source }}",
+            "refId": "={{ $json.usageLog.refId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "type": "string"
+            },
+            {
+              "id": "provider",
+              "displayName": "provider",
+              "type": "string"
+            },
+            {
+              "id": "service",
+              "displayName": "service",
+              "type": "string"
+            },
+            {
+              "id": "inputTokens",
+              "displayName": "inputTokens",
+              "type": "number"
+            },
+            {
+              "id": "outputTokens",
+              "displayName": "outputTokens",
+              "type": "number"
+            },
+            {
+              "id": "costUsd",
+              "displayName": "costUsd",
+              "type": "number"
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "type": "string"
+            },
+            {
+              "id": "refId",
+              "displayName": "refId",
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "list-sched-wa-001",
+      "name": "list_scheduled_whatsapp",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        1344
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Lista mensajes WhatsApp PROGRAMADOS (status=scheduled) pendientes de envío: id, contactName, toNumber, body, scheduledFor. Úsala antes de cancelar programados.",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_outbox_messages"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chatId",
+              "keyValue": "={{ $('Start').item.json.ownerChatId }}"
+            },
+            {
+              "keyName": "status",
+              "keyValue": "scheduled"
+            }
+          ]
+        },
+        "orderBy": true
+      }
+    },
+    {
+      "id": "cancel-sched-wa-001",
+      "name": "cancel_scheduled_whatsapp",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        112,
+        1488
+      ],
+      "parameters": {
+        "description": "Cancela uno o más WhatsApp programados. Pasa contact_name (ej. mamá, novia) para cancelar todos los de ese contacto, o outbox_id para uno específico. Devuelve cuántos canceló.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_OF: PA · Sub · Cancel Scheduled WhatsApp"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $('Start').item.json.ownerChatId }}",
+            "outbox_id": "={{ $fromAI('outbox_id', \"ID del mensaje programado (de list_scheduled_whatsapp). Vacío si cancelas por contacto.\", 'string') }}",
+            "contact_name": "={{ $fromAI('contact_name', \"Nombre o relación del contacto para cancelar todos sus programados (ej. mamá). Vacío si usas outbox_id.\", 'string') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "outbox_id",
+              "displayName": "outbox_id",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "contact_name",
+              "displayName": "contact_name",
+              "type": "string",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "id": "94128eb7-e756-419c-a5c1-372da7b4ad64",
+      "name": "OpenAI Chat Model1",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        -384,
+        608
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "accounts/fireworks/models/deepseek-v4-flash",
+          "mode": "list"
+        },
+        "builtInTools": {},
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Anthropic Chat Model": {
+      "ai_languageModel": [
+        []
+      ]
+    },
+    "Contacts Agent · Think": {
+      "ai_tool": [
+        [
+          {
+            "node": "Contacts Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "lookup_contact": {
+      "ai_tool": [
+        [
+          {
+            "node": "Contacts Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "save_contact": {
+      "ai_tool": [
+        [
+          {
+            "node": "Contacts Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "send_whatsapp_now": {
+      "ai_tool": [
+        [
+          {
+            "node": "Contacts Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "schedule_whatsapp": {
+      "ai_tool": [
+        [
+          {
+            "node": "Contacts Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "recent_messages": {
+      "ai_tool": [
+        [
+          {
+            "node": "Contacts Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_template": {
+      "ai_tool": [
+        [
+          {
+            "node": "Contacts Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Contacts Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Contacts Agent": {
+      "main": [
+        [
+          {
+            "node": "Collect usage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect usage": {
+      "main": [
+        [
+          {
+            "node": "Has usage?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has usage?": {
+      "main": [
+        [
+          {
+            "node": "Log usage",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log usage": {
+      "main": [
+        [
+          {
+            "node": "Return",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "list_scheduled_whatsapp": {
+      "ai_tool": [
+        [
+          {
+            "node": "Contacts Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "cancel_scheduled_whatsapp": {
+      "ai_tool": [
+        [
+          {
+            "node": "Contacts Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Contacts Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
