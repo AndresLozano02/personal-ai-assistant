@@ -1,0 +1,131 @@
+{
+  "name": "PA · Sub · Analyze Image",
+  "nodes": [
+    {
+      "id": "f66548d4-0aa3-4fdb-898b-ea9d591d414a",
+      "name": "Telegram: download photo",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        300,
+        300
+      ],
+      "retryOnFail": true,
+      "parameters": {
+        "resource": "file",
+        "fileId": "={{ $json.fileId }}",
+        "additionalFields": {}
+      }
+    },
+    {
+      "id": "36e99330-aeab-469c-ac02-c29a2cd635b4",
+      "name": "Claude vision",
+      "type": "@n8n/n8n-nodes-langchain.anthropic",
+      "typeVersion": 1,
+      "position": [
+        500,
+        300
+      ],
+      "retryOnFail": true,
+      "parameters": {
+        "resource": "image",
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "claude-haiku-4-5"
+        },
+        "text": "={{ $('Start').item.json.prompt || 'Describe esta imagen. Si es un recibo o factura, extrae en JSON: monto, moneda, fecha (ISO), comercio y categoría.' }}",
+        "inputType": "binary",
+        "options": {
+          "maxTokens": 1024
+        }
+      }
+    },
+    {
+      "id": "a207915d-187f-497a-8e07-d7d977f2bed4",
+      "name": "Return",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        700,
+        300
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b6ea08a6-da2f-446b-a26d-f9fdd06fc636",
+              "name": "ok",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "71440e4e-2e6a-47f6-9bf8-3db9912dbca7",
+              "name": "description",
+              "value": "={{ $json.content ?? $json.text ?? JSON.stringify($json) }}",
+              "type": "string"
+            },
+            {
+              "id": "4adbfa67-b48c-4fa3-ab15-d60305d4a359",
+              "name": "message",
+              "value": "imagen analizada",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "299b2442-c8b4-4f27-a924-c1dba8055b71",
+      "name": "Start",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    }
+  ],
+  "connections": {
+    "Telegram: download photo": {
+      "main": [
+        [
+          {
+            "node": "Claude vision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude vision": {
+      "main": [
+        [
+          {
+            "node": "Return",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Telegram: download photo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
