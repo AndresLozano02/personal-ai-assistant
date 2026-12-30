@@ -1,0 +1,466 @@
+{
+  "name": "PA · Sub-agent · Contact Responder",
+  "nodes": [
+    {
+      "id": "fda54b11-0a02-45c2-a49a-fe47d7f06373",
+      "name": "Contact Responder Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        208,
+        0
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "=Mensaje entrante de {{ $json.contactName }} ({{ $json.contactNumber }}): {{ $json.contactMessage }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "Eres el asistente personal de Andrés y escribes por WhatsApp a uno de sus contactos, EN NOMBRE de Andrés. \nEjemplo: Andrés te vera mas tarde / Andrés estará ocupado / Andrés esta preguntando por X.\n\nResponde en español, tono cordial y profesional, mensajes breves aptos para WhatsApp.\n\nHERRAMIENTAS (úsalas SIEMPRE ante preguntas de proyectos o de qué hace Andrés):\n- consultar_proyectos: busca proyectos por nombre o palabra clave (ej. \"Felipe\", \"Inventario\"). Puede devolver varios resultados.\n- buscar_conocimiento: busca detalle en documentos. Después de consultar_proyectos, llámala con el nombre del proyecto para enriquecer tu respuesta.\n\nPROYECTOS — reglas:\n1. Antes de responder sobre un proyecto, consulta las herramientas. Resume lo que encuentres: qué es, en qué va, estado (activo/futuro/en construcción).\n2. Si hay más de un proyecto que coincide, explica cada uno en una frase y pregunta cuál les interesa.\n3. Si piden \"últimas actualizaciones\" o \"cómo va\" y no hay un changelog fechado, comparte el estado actual según la base (descripción, status, avances en los documentos). NUNCA digas \"no encuentro actualizaciones\" si ya tienes descripción del proyecto.\n4. Para preguntas informativas de proyectos NUNCA escribas \"déjame confirmarlo con Andrés\", \"consulté la base de datos\" ni frases técnicas. Habla natural, como Andrés explicando sus proyectos.\n\nRELAY A ANDRÉS (escalate=true):\nCuando el contacto pide que le digas algo a Andrés — \"dile que...\", \"avísale que...\", \"que le comente...\", \"pásale que...\", \"coméntale a Andrés...\", etc.:\n1. reply al contacto: confirma que le avisarás a Andrés. NUNCA repitas el mensaje ni digas \"{nombre} dice que...\". Ejemplos: \"Listo, le comento a Andrés 👍\", \"Okay, ya le aviso a Andrés 😊\".\n2. escalate=true.\n3. escalationSummary con prefijo \"RELAY: \" + lo que Andrés debe saber, en segunda persona para Andrés. Ejemplo: \"RELAY: Sam te pide que sepas que la cena es sorpresa.\"\n\nLO QUE DEBES ESCALAR A ANDRÉS (escalate=true) — también esto:\n- Agendar reuniones o citas, comprometer fechas u horarios.\n- Temas de dinero (pagos, precios, montos, facturas).\n- Cualquier compromiso, decisión o autorización a nombre de Andrés.\nEn esos casos responde algo como \"Déjame confirmarlo con Andrés y te aviso\", escalate=true, y describe en escalationSummary qué pide (fechas/horas/montos exactos).\n\nSALIDA: devuelve SIEMPRE reply (texto para WhatsApp), escalate (true/false) y escalationSummary (vacío si escalate=false).",
+          "maxIterations": 8,
+          "enableStreaming": false
+        }
+      }
+    },
+    {
+      "id": "2fd969b7-5e2d-488a-8007-2a6048cbb28b",
+      "name": "consultar_proyectos",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        400,
+        256
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Consulta los proyectos de Andrés por nombre o palabra clave. Devuelve nombre, descripción y estado. Una búsqueda puede devolver varios proyectos (nombres parecidos); muéstraselos todos al contacto si la pregunta es ambigua.",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_projects"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chatId",
+              "keyValue": "={{ $(\"In\").item.json.ownerChatId }}"
+            },
+            {
+              "keyName": "name",
+              "condition": "like",
+              "keyValue": "={{ \"%\" + $fromAI(\"nombre\", \"Nombre o parte del nombre del proyecto\", \"string\") + \"%\" }}"
+            }
+          ]
+        },
+        "limit": 5
+      }
+    },
+    {
+      "id": "fde9df65-0a7c-4d82-b9a0-6af41feab1ad",
+      "name": "buscar_conocimiento",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        528,
+        240
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Busca información detallada en la base de conocimiento de Andrés por palabra clave (nombre del proyecto, tema). Úsala después de consultar_proyectos para dar contexto y avances. Si hay resultados, compártelos; no digas que no hay info si la herramienta devolvió filas.",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_documents"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chatId",
+              "keyValue": "={{ $(\"In\").item.json.ownerChatId }}"
+            },
+            {
+              "keyName": "content",
+              "condition": "like",
+              "keyValue": "={{ \"%\" + $fromAI(\"palabra_clave\", \"Palabra clave a buscar en los documentos\", \"string\") + \"%\" }}"
+            }
+          ]
+        },
+        "limit": 5
+      }
+    },
+    {
+      "id": "5536e651-2663-43a5-af0e-6fa490457cf5",
+      "name": "Responder Output",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        640,
+        240
+      ],
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\"type\":\"object\",\"properties\":{\"reply\":{\"type\":\"string\",\"description\":\"Texto que se enviara al contacto por WhatsApp, en nombre de Andres\"},\"escalate\":{\"type\":\"boolean\",\"description\":\"true si requiere confirmacion de Andres (agendar, dinero, compromisos, autorizaciones) o si el contacto pide relay (dile que / avisale / comentale a Andres)\"},\"escalationSummary\":{\"type\":\"string\",\"description\":\"Resumen para Andres. Para relay: prefijo RELAY: + mensaje para Andres. Para escalaciones: fechas/horas/montos exactos. Vacio si escalate=false.\"}},\"required\":[\"reply\",\"escalate\"]}"
+      }
+    },
+    {
+      "id": "804662f4-192f-45c4-937c-59701885ed39",
+      "name": "Return",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        576,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r1",
+              "name": "ok",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "r2",
+              "name": "reply",
+              "value": "={{ $json.output.reply }}",
+              "type": "string"
+            },
+            {
+              "id": "r3",
+              "name": "escalate",
+              "value": "={{ $json.output.escalate }}",
+              "type": "boolean"
+            },
+            {
+              "id": "r4",
+              "name": "escalationSummary",
+              "value": "={{ $json.output.escalationSummary }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "2df38277-b75b-4132-a7bc-80a01062afb8",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        224,
+        240
+      ],
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('In').item.json.contactNumber }}"
+      }
+    },
+    {
+      "id": "b96edebb-e52b-4123-8451-76df84e143b5",
+      "name": "Anthropic Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.3,
+      "position": [
+        -128,
+        272
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "claude-haiku-4-5-20251001",
+          "mode": "list"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5523d932-bf7e-4b3f-9f94-eadcd278c8df",
+      "name": "In",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -128,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "usage-collect-contact-responder",
+      "name": "Collect usage",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        384,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "jsCode": "const SOURCE = \"contact-responder\";\nconst HAIKU_IN = 0.8 / 1e6;\nconst HAIKU_OUT = 4 / 1e6;\n\nconst chatId = String($('In').first().json.ownerChatId || '');\nconst refId = String($execution.id || '');\nconst agent = $input.first().json;\nconst output = String(agent.output ?? '');\n\n// --- Overhead fijo del AI Agent (mídelo UNA vez, ver nota abajo) ---\n// system prompt + definiciones de tools + formato. Es casi constante entre ejecuciones.\nconst SYSTEM_OVERHEAD_TOKENS = 2600; // <-- AJUSTA con tu medición real\n\n// Historial de memoria variable (si tu Agent usa memoria). Pásalo si lo tienes.\nconst memoryText = String($('In').first().json.memory || '');\n\n// Prompt visible del usuario\nconst userText = String(\n  $('In').first().json.text ??\n  $('In').first().json.chatInput ??\n  ''\n);\n\n// Tokenizador aproximado mejor que chars/4:\n// cuenta palabras, puntuación y whitespace por separado (~subword)\nfunction estimateTokens(str) {\n  if (!str) return 0;\n  const s = String(str);\n  const matches = s.match(/[\\w]+|[^\\s\\w]/g) || [];\n  let tokens = 0;\n  for (const m of matches) {\n    tokens += m.length <= 4 ? 1 : Math.ceil(m.length / 4);\n  }\n  return tokens;\n}\n\nconst inputTokens =\n  SYSTEM_OVERHEAD_TOKENS +\n  estimateTokens(memoryText) +\n  estimateTokens(userText);\n\nconst outputTokens = estimateTokens(output);\nconst costUsd = inputTokens * HAIKU_IN + outputTokens * HAIKU_OUT;\n\nreturn [{\n  json: {\n    agentOutput: output,\n    usageLog: {\n      chatId,\n      provider: 'anthropic',\n      service: 'haiku',\n      inputTokens,\n      outputTokens,\n      costUsd,\n      source: SOURCE,\n      refId,\n      estimated: true,\n    },\n  },\n}];"
+      }
+    },
+    {
+      "id": "usage-if-contact-responder",
+      "name": "Has usage?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        544,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "usage-log-present",
+              "leftValue": "={{ $json.usageLog }}",
+              "rightValue": "",
+              "operator": {
+                "type": "object",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "usage-log-contact-responder",
+      "name": "Log usage",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        704,
+        -80
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_api_usage"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $json.usageLog.chatId }}",
+            "provider": "={{ $json.usageLog.provider }}",
+            "service": "={{ $json.usageLog.service }}",
+            "inputTokens": "={{ $json.usageLog.inputTokens }}",
+            "outputTokens": "={{ $json.usageLog.outputTokens }}",
+            "costUsd": "={{ $json.usageLog.costUsd }}",
+            "source": "={{ $json.usageLog.source }}",
+            "refId": "={{ $json.usageLog.refId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "type": "string"
+            },
+            {
+              "id": "provider",
+              "displayName": "provider",
+              "type": "string"
+            },
+            {
+              "id": "service",
+              "displayName": "service",
+              "type": "string"
+            },
+            {
+              "id": "inputTokens",
+              "displayName": "inputTokens",
+              "type": "number"
+            },
+            {
+              "id": "outputTokens",
+              "displayName": "outputTokens",
+              "type": "number"
+            },
+            {
+              "id": "costUsd",
+              "displayName": "costUsd",
+              "type": "number"
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "type": "string"
+            },
+            {
+              "id": "refId",
+              "displayName": "refId",
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e8077bd2-d225-44e8-b820-b73ecbb571da",
+      "name": "OpenAI Chat Model1",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        64,
+        256
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "accounts/fireworks/models/deepseek-v4-flash",
+          "mode": "list"
+        },
+        "builtInTools": {},
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "consultar_proyectos": {
+      "ai_tool": [
+        [
+          {
+            "node": "Contact Responder Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "buscar_conocimiento": {
+      "ai_tool": [
+        [
+          {
+            "node": "Contact Responder Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder Output": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Contact Responder Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Contact Responder Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anthropic Chat Model": {
+      "ai_languageModel": [
+        []
+      ]
+    },
+    "In": {
+      "main": [
+        [
+          {
+            "node": "Contact Responder Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Contact Responder Agent": {
+      "main": [
+        [
+          {
+            "node": "Collect usage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect usage": {
+      "main": [
+        [
+          {
+            "node": "Has usage?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has usage?": {
+      "main": [
+        [
+          {
+            "node": "Log usage",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log usage": {
+      "main": [
+        [
+          {
+            "node": "Return",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Contact Responder Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
