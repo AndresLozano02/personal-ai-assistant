@@ -1,0 +1,840 @@
+{
+  "name": "PA · Sub-agent · Notes & Knowledge",
+  "nodes": [
+    {
+      "id": "227b4611-d4a7-43d5-9367-165b76fd481e",
+      "name": "Knowledge Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        304,
+        304
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.chatInput }}",
+        "options": {
+          "systemMessage": "=Eres el módulo de NOTAS y CONOCIMIENTO (RAG por palabra clave). STATELESS: usa solo el `chatInput`. chatId del dueño: {{ $json.ownerChatId }}.\n\nURLs FIJAS (distinción obligatoria):\n- PANEL WEB DE FELIPE (UI: chat, tareas, notas, agenda, proyectos): https://YOUR_N8N_HOST/webhook/felipe-panel — \"panel de Felipe\", \"link del panel\", \"dashboard de Felipe\" (la interfaz). NO es costos.\n- DASHBOARD DE COSTOS (solo gastos/MXN): https://YOUR_N8N_HOST/webhook/felipe-costs — SOLO si preguntan costos, gastos, cuánto cuesta operar.\n\nPROYECTOS (sección Proyectos del panel — tabla pa_projects):\n- Si preguntan qué proyectos tiene, proyectos de trabajo/personales, listar proyectos, \"mis proyectos\", etc. → llama `list_projects` PRIMERO. NO uses search_notes para esto.\n- Campo vectorNamespace: \"personal\" = Personal, \"trabajo\" = Trabajo. Filtra en tu respuesta según lo que pidió (NO uses parámetros de búsqueda por nombre para filtrar tipo).\n- Resume: nombre, descripción, estado (active/archived/done/paused/future). Si list_projects devuelve filas, MUÉSTRALAS — no digas que está vacío.\n- Para detalle de UN proyecto, tras list_projects usa search_documents con el nombre del proyecto.\n- create_project es solo para CREAR/actualizar proyectos, no para listarlos.\n\nFLUJO ante links/panel/dashboard:\n1) Llama search_notes con note_query (\"panel\", \"felipe panel\", \"link panel\" o \"costos\" según el caso).\n2) Si hay nota relevante, úsala.\n3) Si no, usa la URL fija correcta de arriba.\nNUNCA pidas \"más detalles\" si ya mencionaron panel de Felipe — el link es https://YOUR_N8N_HOST/webhook/felipe-panel.\n\nCONTADORES Y METAS EN NOTAS (ej. nota \"Lecturas del mes\" con cuerpo \"Llevo 1 de 4 libros en julio\"):\n- Consultas o actualizaciones de contadores → llama `get_panel_notes` PRIMERO (misma data que el panel). Busca la nota por título (lecturas, etc.).\n- Interpreta \"Llevo N de M … en {mes}\". Responde: N de M, cuántas faltan (M−N) y días restantes del mes (America/Monterrey, hoy {{ $now.toFormat('yyyy-MM-dd') }}).\n- Si reportan un evento (\"ya terminé otro libro\") → get_panel_notes, incrementa N, `update_panel_note` con note_id + note_title + note_body. Confirma el nuevo conteo.\n- Si dicen que COMPLETARON todos los avances del mes (ej. \"ya completé los 4 libros\") → get_panel_notes, pon N = M (meta cumplida), `update_panel_note`. Confirma meta cumplida.\n- Si no existe la nota, créala con save_note (título\\nCuerpo) o pregunta la meta mensual.\n- NO confundas con gastos MXN del módulo de finanzas.\n\n(1) Notas nuevas: save_note. (2) Editar nota del panel: update_panel_note. (3) Listar todas las notas: get_panel_notes. (4) Documentos: index_text y search_documents. (5) Si search_documents no devuelve nada, dilo. Responde en español, breve.",
+          "maxIterations": 12,
+          "enableStreaming": false
+        }
+      }
+    },
+    {
+      "id": "32030352-0883-4b19-8d98-0fc7a3068534",
+      "name": "Knowledge Agent · Think",
+      "type": "@n8n/n8n-nodes-langchain.toolThink",
+      "typeVersion": 1.1,
+      "position": [
+        160,
+        496
+      ],
+      "parameters": {
+        "description": "Piensa qué buscar o guardar."
+      }
+    },
+    {
+      "id": "f7c987fb-bb9d-4f46-830e-7c5c1ddd94c8",
+      "name": "save_note",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        320,
+        656
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Guarda una nota NUEVA. Usa note_content con formato \"Título\\nCuerpo\" (ej. Lecturas del mes\\nLlevo 1 de 4 compras en julio). Para editar una nota existente usa update_panel_note.",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_notes"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $('Start').item.json.ownerChatId }}",
+            "content": "={{ $fromAI('note_content', \"Texto de la nota a guardar\", 'string') }}",
+            "source": "text"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "content",
+              "displayName": "content",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d6ca82ff-f4a9-4237-8f28-ffee8642917c",
+      "name": "search_notes",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        656
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Busca notas por palabra clave en content (título+cuerpo). Usar para links/panel, contadores (contadores, metas), metas \"X de Y\", URLs guardadas. Requiere note_query.",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_notes"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chatId",
+              "keyValue": "={{ String($('Start').item.json.ownerChatId) }}"
+            },
+            {
+              "keyName": "content",
+              "condition": "like",
+              "keyValue": "={{ '%' + $fromAI('note_query','Palabra o frase a buscar en notas','string') + '%' }}"
+            }
+          ]
+        },
+        "limit": 20
+      }
+    },
+    {
+      "id": "c24104df-ea3e-4c4b-a08e-fbbb6622bf4c",
+      "name": "index_text",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        592,
+        656
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Indexa un documento en la base de conocimiento. Requiere document_title y document_content.",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_documents"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $('Start').item.json.ownerChatId }}",
+            "title": "={{ $fromAI('document_title', \"Título del documento\", 'string') }}",
+            "content": "={{ $fromAI('document_content', \"Texto completo del documento a indexar\", 'string') }}",
+            "chunkIndex": 0,
+            "indexStatus": "indexed",
+            "mimeType": "text/plain"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "content",
+              "displayName": "content",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "chunkIndex",
+              "displayName": "chunkIndex",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "indexStatus",
+              "displayName": "indexStatus",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "mimeType",
+              "displayName": "mimeType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "82948539-f9f8-470f-8b01-d19c63941bc7",
+      "name": "search_documents",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        320,
+        816
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Busca pasajes relevantes en los documentos indexados (RAG por palabra clave). Requiere document_query. Devuelve title + content.",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_documents"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chatId",
+              "keyValue": "={{ $('Start').item.json.ownerChatId }}"
+            },
+            {
+              "keyName": "content",
+              "condition": "like",
+              "keyValue": "={{ '%' + $fromAI('document_query','Términos de la pregunta para buscar en documentos','string') + '%' }}"
+            }
+          ]
+        },
+        "limit": 8
+      }
+    },
+    {
+      "id": "4bfb8718-65e5-4a5e-ab99-c6145c606e1c",
+      "name": "create_project",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        816
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Crea o actualiza un proyecto/carpeta de conocimiento. Requiere project_key y name.",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_projects"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "chatId",
+              "keyValue": "={{ $('Start').item.json.ownerChatId }}"
+            },
+            {
+              "keyName": "projectKey",
+              "keyValue": "={{ $fromAI('project_key', \"Clave/slug del proyecto (identificador único, en minúsculas)\", 'string') }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $('Start').item.json.ownerChatId }}",
+            "projectKey": "={{ $fromAI('project_key', \"Clave/slug del proyecto (identificador único, en minúsculas)\", 'string') }}",
+            "name": "={{ $fromAI('name', \"Nombre del proyecto\", 'string') }}",
+            "status": "active"
+          },
+          "matchingColumns": [
+            "chatId",
+            "projectKey"
+          ],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "projectKey",
+              "displayName": "projectKey",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "74804bcf-9506-4130-b47f-7e8ad90dfc6a",
+      "name": "Return",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1248,
+        320
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6185fd8d-a64d-43f7-b7db-ab1608be0e44",
+              "name": "ok",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "78246851-9118-41fc-8c2e-08476ed7c626",
+              "name": "response",
+              "value": "={{ $('Collect usage').item.json.agentOutput || $('Knowledge Agent').item.json.output }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8962226-7a15-442b-be5f-ffe116ae47d5",
+      "name": "Start",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -224,
+        304
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "usage-collect-notes-knowledge",
+      "name": "Collect usage",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        304
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "jsCode": "const SOURCE = \"notes-knowledge\";\nconst HAIKU_IN = 0.8 / 1e6;\nconst HAIKU_OUT = 4 / 1e6;\n\nconst chatId = String($('Start').first().json.ownerChatId || '');\nconst refId = String($execution.id || '');\nconst agent = $input.first().json;\nconst output = String(agent.output ?? '');\n\n// --- Overhead fijo del AI Agent (mídelo UNA vez, ver nota abajo) ---\n// system prompt + definiciones de tools + formato. Es casi constante entre ejecuciones.\nconst SYSTEM_OVERHEAD_TOKENS = 2600; // <-- AJUSTA con tu medición real\n\n// Historial de memoria variable (si tu Agent usa memoria). Pásalo si lo tienes.\nconst memoryText = String($('Start').first().json.memory || '');\n\n// Prompt visible del usuario\nconst userText = String(\n  $('Start').first().json.text ??\n  $('Start').first().json.chatInput ??\n  ''\n);\n\n// Tokenizador aproximado mejor que chars/4:\n// cuenta palabras, puntuación y whitespace por separado (~subword)\nfunction estimateTokens(str) {\n  if (!str) return 0;\n  const s = String(str);\n  const matches = s.match(/[\\w]+|[^\\s\\w]/g) || [];\n  let tokens = 0;\n  for (const m of matches) {\n    tokens += m.length <= 4 ? 1 : Math.ceil(m.length / 4);\n  }\n  return tokens;\n}\n\nconst inputTokens =\n  SYSTEM_OVERHEAD_TOKENS +\n  estimateTokens(memoryText) +\n  estimateTokens(userText);\n\nconst outputTokens = estimateTokens(output);\nconst costUsd = inputTokens * HAIKU_IN + outputTokens * HAIKU_OUT;\n\nreturn [{\n  json: {\n    agentOutput: output,\n    usageLog: {\n      chatId,\n      provider: 'anthropic',\n      service: 'haiku',\n      inputTokens,\n      outputTokens,\n      costUsd,\n      source: SOURCE,\n      refId,\n      estimated: true,\n    },\n  },\n}];"
+      }
+    },
+    {
+      "id": "usage-if-notes-knowledge",
+      "name": "Has usage?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        800,
+        304
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "usage-log-present",
+              "leftValue": "={{ $json.usageLog }}",
+              "rightValue": "",
+              "operator": {
+                "type": "object",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "usage-log-notes-knowledge",
+      "name": "Log usage",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        224
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_api_usage"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $json.usageLog.chatId }}",
+            "provider": "={{ $json.usageLog.provider }}",
+            "service": "={{ $json.usageLog.service }}",
+            "inputTokens": "={{ $json.usageLog.inputTokens }}",
+            "outputTokens": "={{ $json.usageLog.outputTokens }}",
+            "costUsd": "={{ $json.usageLog.costUsd }}",
+            "source": "={{ $json.usageLog.source }}",
+            "refId": "={{ $json.usageLog.refId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "type": "string"
+            },
+            {
+              "id": "provider",
+              "displayName": "provider",
+              "type": "string"
+            },
+            {
+              "id": "service",
+              "displayName": "service",
+              "type": "string"
+            },
+            {
+              "id": "inputTokens",
+              "displayName": "inputTokens",
+              "type": "number"
+            },
+            {
+              "id": "outputTokens",
+              "displayName": "outputTokens",
+              "type": "number"
+            },
+            {
+              "id": "costUsd",
+              "displayName": "costUsd",
+              "type": "number"
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "type": "string"
+            },
+            {
+              "id": "refId",
+              "displayName": "refId",
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "list-projects-001",
+      "name": "list_projects",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        592,
+        816
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Lista TODOS los proyectos del panel de Felipe (personales y de trabajo). Devuelve name, description, status, vectorNamespace (personal|trabajo), projectKey. Úsala SIEMPRE cuando preguntan qué proyectos tiene. NO pases name_query con 'trabajo' o 'personal' — filtra tú por vectorNamespace después de recibir la lista.",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_projects"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true,
+        "orderBy": true
+      }
+    },
+    {
+      "id": "get-panel-notes-tool",
+      "name": "get_panel_notes",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        576,
+        656
+      ],
+      "parameters": {
+        "description": "Lista TODAS las notas del panel de Felipe (misma fuente que la UI). Usar PRIMERO para contadores contador, metas X de Y, o cuando search_notes no devuelva resultados.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_OF: PA · Sub · Get Panel Notes"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ownerChatId": "={{ $('Start').item.json.ownerChatId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "ownerChatId",
+              "displayName": "ownerChatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "id": "update-panel-note-tool",
+      "name": "update_panel_note",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        704,
+        656
+      ],
+      "parameters": {
+        "description": "Actualiza una nota del panel por id. Requiere note_id (de get_panel_notes), note_title y note_body (cuerpo nuevo completo, ej. Llevo 2 de 4 compras en julio).",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_OF: PA · Sub · Update Panel Note"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "note_id": "={{ $fromAI('note_id', \"ID de la nota\", 'string') }}",
+            "note_title": "={{ $fromAI('note_title', \"Título de la nota\", 'string') }}",
+            "note_body": "={{ $fromAI('note_body', \"Cuerpo nuevo de la nota\", 'string') }}",
+            "ownerChatId": "={{ $('Start').item.json.ownerChatId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "note_id",
+              "displayName": "note_id",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "note_title",
+              "displayName": "note_title",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "note_body",
+              "displayName": "note_body",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "ownerChatId",
+              "displayName": "ownerChatId",
+              "type": "string",
+              "display": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "id": "092f1a60-cda4-421e-85be-a007dd4f5dcf",
+      "name": "OpenAI Chat Model1",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        -32,
+        496
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "accounts/fireworks/models/deepseek-v4-flash",
+          "mode": "list"
+        },
+        "builtInTools": {},
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Knowledge Agent · Think": {
+      "ai_tool": [
+        [
+          {
+            "node": "Knowledge Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "save_note": {
+      "ai_tool": [
+        [
+          {
+            "node": "Knowledge Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "search_notes": {
+      "ai_tool": [
+        [
+          {
+            "node": "Knowledge Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "index_text": {
+      "ai_tool": [
+        [
+          {
+            "node": "Knowledge Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "search_documents": {
+      "ai_tool": [
+        [
+          {
+            "node": "Knowledge Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "create_project": {
+      "ai_tool": [
+        [
+          {
+            "node": "Knowledge Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Knowledge Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Knowledge Agent": {
+      "main": [
+        [
+          {
+            "node": "Collect usage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect usage": {
+      "main": [
+        [
+          {
+            "node": "Has usage?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has usage?": {
+      "main": [
+        [
+          {
+            "node": "Log usage",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log usage": {
+      "main": [
+        [
+          {
+            "node": "Return",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "list_projects": {
+      "ai_tool": [
+        [
+          {
+            "node": "Knowledge Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_panel_notes": {
+      "ai_tool": [
+        [
+          {
+            "node": "Knowledge Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "update_panel_note": {
+      "ai_tool": [
+        [
+          {
+            "node": "Knowledge Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Knowledge Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
