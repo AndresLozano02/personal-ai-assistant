@@ -1,0 +1,395 @@
+{
+  "name": "PA · Dispatcher · Scheduled Sends",
+  "nodes": [
+    {
+      "id": "fcde96ca-e6e9-41bf-b175-2922b21d0342",
+      "name": "Every 2 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "86ffbe48-e1c9-4fc6-9bbf-afa0a6c3ad3f",
+      "name": "Get due sends",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        300,
+        300
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_outbox_messages"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "scheduled"
+            },
+            {
+              "keyName": "scheduledFor",
+              "condition": "lte",
+              "keyValue": "={{ $now.toISO() }}"
+            }
+          ]
+        },
+        "returnAll": true
+      }
+    },
+    {
+      "id": "29b71142-3629-4d10-ac14-ecb101ae53ae",
+      "name": "Claim",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        500,
+        300
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_outbox_messages"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "sending"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e8c0b40f-4b20-4f6d-b81d-3d6d29588923",
+      "name": "Send via W11",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        700,
+        300
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_OF: PA · Sub · Send WhatsApp (Twilio)"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $('Claim').item.json.chatId }}",
+            "toNumber": "={{ $('Claim').item.json.toNumber }}",
+            "body": "={{ $('Claim').item.json.body }}",
+            "mediaUrl": "={{ $('Claim').item.json.mediaUrl }}",
+            "scheduledFor": "",
+            "contactId": "={{ $('Claim').item.json.contactId }}",
+            "contactName": "={{ $('Claim').item.json.contactName }}",
+            "purpose": "={{ $('Claim').item.json.purpose }}",
+            "requireApproval": "false"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "toNumber",
+              "displayName": "toNumber",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "body",
+              "displayName": "body",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "mediaUrl",
+              "displayName": "mediaUrl",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "scheduledFor",
+              "displayName": "scheduledFor",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "contactId",
+              "displayName": "contactId",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "contactName",
+              "displayName": "contactName",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "purpose",
+              "displayName": "purpose",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "requireApproval",
+              "displayName": "requireApproval",
+              "type": "string",
+              "display": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "7b1ae47e-3c40-4abd-b307-1950206e14e2",
+      "name": "Sent ok?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        900,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "40e3015a-a7a9-4a0a-a212-3eeb17a62151",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "c1787c7b-75a9-4f4e-9413-d03ba297ba32",
+      "name": "Remove scheduled row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        300
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_outbox_messages"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Claim').item.json.id }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "59a38955-14e4-41bd-903f-3f27726312f0",
+      "name": "Mark failed",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        450
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_outbox_messages"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Claim').item.json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "failed",
+            "lastError": "={{ $json.message }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "lastError",
+              "displayName": "lastError",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Every 2 minutes": {
+      "main": [
+        [
+          {
+            "node": "Get due sends",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get due sends": {
+      "main": [
+        [
+          {
+            "node": "Claim",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim": {
+      "main": [
+        [
+          {
+            "node": "Send via W11",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send via W11": {
+      "main": [
+        [
+          {
+            "node": "Sent ok?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sent ok?": {
+      "main": [
+        [
+          {
+            "node": "Remove scheduled row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
