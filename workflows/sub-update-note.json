@@ -1,0 +1,135 @@
+{
+  "name": "PA · Sub · Update Panel Note",
+  "nodes": [
+    {
+      "id": "b4e539b2-65e7-479f-8036-f2d9dc2022ba",
+      "name": "Start",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "3933c25e-03f7-4eb5-81dd-95802fbc02f6",
+      "name": "Return",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ok",
+              "name": "ok",
+              "type": "boolean",
+              "value": true
+            },
+            {
+              "id": "response",
+              "name": "response",
+              "type": "string",
+              "value": "={{ 'Nota actualizada: ' + String($('Build update').first().json.title || '') }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "upn-build",
+      "name": "Build update",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        20,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const start = $('Start').first().json;\nconst noteId = String(start.note_id || '').trim();\nconst title = String(start.note_title || 'Sin título').trim();\nconst body = String(start.note_body || '').trim();\nif (!noteId) throw new Error('note_id requerido');\nconst content = title + '\\n' + body;\nconst tags_object = JSON.stringify({ title, body });\nreturn [{ json: { noteId, content, tags_object, title } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "upn-upd",
+      "name": "Update note",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        260,
+        300
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "content": "={{ $json.content }}",
+            "source": "felipe",
+            "tags_object": "={{ $json.tags_object }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_notes"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "id",
+              "keyValue": "={{ $json.noteId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "update"
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Build update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build update": {
+      "main": [
+        [
+          {
+            "node": "Update note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update note": {
+      "main": [
+        [
+          {
+            "node": "Return",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
