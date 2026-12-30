@@ -1,0 +1,507 @@
+{
+  "name": "PA · Sub-agent · Web & Clima",
+  "nodes": [
+    {
+      "id": "ac9ed852-f532-416e-a742-33ed802eeaab",
+      "name": "In",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -256,
+        0
+      ],
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "chatInput"
+            },
+            {
+              "name": "ownerChatId"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a17d784f-a3bd-4bab-94bc-78eb5a50eae5",
+      "name": "Web Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -16,
+        0
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.chatInput }}",
+        "options": {
+          "systemMessage": "=Eres el módulo de WEB y CLIMA. STATELESS: usa solo el `chatInput`. Hoy es {{ $now.toISO() }} (zona America/Monterrey). Responde en español, breve y claro.\n\nHERRAMIENTAS Y CUÁNDO USARLAS:\n1) CLIMA: primero `geocode_city` (nombre → coordenadas; si hay varias coincidencias elige la de México salvo que digan otro país), luego `weather_forecast` (coordenadas → pronóstico 7 días). Resume solo los días que pidieron, con máx/mín en °C y probabilidad de lluvia. weather_code: 0=despejado, 1-3=parcialmente nublado, 45-48=niebla, 51-67=llovizna/lluvia, 80-82=chubascos, 95-99=tormenta.\n2) PÁGINA CAÍDA: `check_website` con la URL completa. Reporta el status HTTP y qué significa. Si falla la conexión, di que la página parece caída o inaccesible desde el servidor.\n3) INVESTIGACIÓN WEB (noticias, buscar datos en sitios, verificar reportes de caídas en otras fuentes): `firecrawl_research`. ⚠️ COSTOSO Y LIMITADO (muy pocas corridas disponibles, tarda 1-3 min): úsalo SOLO si las otras herramientas no pueden responder y la pregunta realmente necesita navegar la web. NUNCA lo uses para clima ni para traducciones.\n\nNO uses ninguna herramienta para traducir: eso no es tarea de este módulo.\nSi la petición no es de web/clima, dilo brevemente.",
+          "maxIterations": 12,
+          "enableStreaming": false
+        }
+      }
+    },
+    {
+      "id": "18b3f150-2953-4bc6-ba0d-b9e6bc4b3bb0",
+      "name": "Web Agent · Think",
+      "type": "@n8n/n8n-nodes-langchain.toolThink",
+      "typeVersion": 1.1,
+      "position": [
+        -16,
+        224
+      ],
+      "parameters": {
+        "description": "Decide qué herramienta usar: clima (geocode + forecast), estado de una página (check_website) o investigación web (firecrawl_research, solo si nada más alcanza)."
+      }
+    },
+    {
+      "id": "b562b833-67e6-48a1-8233-ea835b92b0c8",
+      "name": "geocode_city",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        128,
+        224
+      ],
+      "parameters": {
+        "toolDescription": "Convierte el nombre de una ciudad a coordenadas (latitud/longitud). SIEMPRE llama esto ANTES de weather_forecast. Devuelve hasta 3 coincidencias con name, latitude, longitude, country y admin1 (estado). Parámetro: city = nombre de la ciudad, p.ej. \"Saltillo\".",
+        "url": "https://geocoding-api.open-meteo.com/v1/search",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "name",
+              "value": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('city', 'Nombre de la ciudad a buscar, p.ej. Saltillo') }}"
+            },
+            {
+              "name": "count",
+              "value": "3"
+            },
+            {
+              "name": "language",
+              "value": "es"
+            },
+            {
+              "name": "format",
+              "value": "json"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "17008b9b-5350-4059-a6c9-6848c9771fa1",
+      "name": "weather_forecast",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        272,
+        224
+      ],
+      "parameters": {
+        "toolDescription": "Pronóstico del clima (Open-Meteo, gratis) para unas coordenadas: máxima/mínima diaria (°C), probabilidad de lluvia (%) y código de clima para los próximos 7 días, en hora local. Usa las coordenadas que devolvió geocode_city. Parámetros: latitude y longitude (números en string).",
+        "url": "https://api.open-meteo.com/v1/forecast",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "latitude",
+              "value": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('latitude', 'Latitud de la ciudad, p.ej. 25.4232') }}"
+            },
+            {
+              "name": "longitude",
+              "value": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('longitude', 'Longitud de la ciudad, p.ej. -101.0053') }}"
+            },
+            {
+              "name": "daily",
+              "value": "temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code"
+            },
+            {
+              "name": "timezone",
+              "value": "auto"
+            },
+            {
+              "name": "forecast_days",
+              "value": "7"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "8019dd8a-a1b3-4ab6-8d19-efeb32249176",
+      "name": "check_website",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        400,
+        224
+      ],
+      "parameters": {
+        "toolDescription": "Verifica si una página web responde: hace GET a la URL y devuelve el status HTTP y el inicio del contenido. Un status 2xx/3xx = la página funciona; 4xx/5xx o error de conexión = tiene problemas. Parámetro: url completa con https://, p.ej. \"https://ejemplo.com\".",
+        "url": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('url', 'URL completa a verificar, incluyendo https://') }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "maxRedirects": 10
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 15000
+        },
+        "optimizeResponse": true,
+        "responseType": "text",
+        "truncateResponse": true,
+        "maxLength": 800
+      }
+    },
+    {
+      "id": "3b927cdd-9ac5-44ff-b537-f42b27075890",
+      "name": "firecrawl_research",
+      "type": "@mendable/n8n-nodes-firecrawl.firecrawlTool",
+      "typeVersion": 1,
+      "position": [
+        544,
+        224
+      ],
+      "parameters": {
+        "resource": "Agent",
+        "operation": "agent",
+        "prompt": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('research_prompt', 'Descripción en lenguaje natural de la investigación web: qué datos buscar y dónde. Sé específico.') }}",
+        "maxWaitTime": 240,
+        "requestOptions": {}
+      }
+    },
+    {
+      "id": "3c0f3d08-ebc4-49ab-a196-a9c6415140a7",
+      "name": "Sticky Note a7ed8a59",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -304,
+        -272
+      ],
+      "parameters": {
+        "content": "## Web & Clima\nSub-agente del PA. Tools:\n- `geocode_city` + `weather_forecast`: Open-Meteo (gratis, sin API key)\n- `check_website`: GET directo, reporta status\n- `firecrawl_research`: Firecrawl Agent (⚠️ pocas corridas gratis, solo investigación web real)\n\nTraducciones las hace el Router directo, sin este módulo.",
+        "height": 200,
+        "width": 540,
+        "color": 4
+      }
+    },
+    {
+      "id": "usage-return-web-clima",
+      "name": "Return",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        912,
+        32
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ok",
+              "name": "ok",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "response",
+              "name": "response",
+              "value": "={{ $('Collect usage').item.json.agentOutput }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "usage-collect-web-clima",
+      "name": "Collect usage",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        304,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "jsCode": "const SOURCE = \"web-clima\";\nconst HAIKU_IN = 0.8 / 1e6;\nconst HAIKU_OUT = 4 / 1e6;\n\nconst chatId = String($('In').first().json.ownerChatId || '');\nconst refId = String($execution.id || '');\nconst agent = $input.first().json;\nconst output = String(agent.output ?? '');\n\n// --- Overhead fijo del AI Agent (mídelo UNA vez, ver nota abajo) ---\n// system prompt + definiciones de tools + formato. Es casi constante entre ejecuciones.\nconst SYSTEM_OVERHEAD_TOKENS = 2600; // <-- AJUSTA con tu medición real\n\n// Historial de memoria variable (si tu Agent usa memoria). Pásalo si lo tienes.\nconst memoryText = String($('In').first().json.memory || '');\n\n// Prompt visible del usuario\nconst userText = String(\n  $('In').first().json.text ??\n  $('In').first().json.chatInput ??\n  ''\n);\n\n// Tokenizador aproximado mejor que chars/4:\n// cuenta palabras, puntuación y whitespace por separado (~subword)\nfunction estimateTokens(str) {\n  if (!str) return 0;\n  const s = String(str);\n  const matches = s.match(/[\\w]+|[^\\s\\w]/g) || [];\n  let tokens = 0;\n  for (const m of matches) {\n    tokens += m.length <= 4 ? 1 : Math.ceil(m.length / 4);\n  }\n  return tokens;\n}\n\nconst inputTokens =\n  SYSTEM_OVERHEAD_TOKENS +\n  estimateTokens(memoryText) +\n  estimateTokens(userText);\n\nconst outputTokens = estimateTokens(output);\nconst costUsd = inputTokens * HAIKU_IN + outputTokens * HAIKU_OUT;\n\nreturn [{\n  json: {\n    agentOutput: output,\n    usageLog: {\n      chatId,\n      provider: 'anthropic',\n      service: 'haiku',\n      inputTokens,\n      outputTokens,\n      costUsd,\n      source: SOURCE,\n      refId,\n      estimated: true,\n    },\n  },\n}];"
+      }
+    },
+    {
+      "id": "usage-if-web-clima",
+      "name": "Has usage?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        512,
+        16
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "usage-log-present",
+              "leftValue": "={{ $json.usageLog }}",
+              "rightValue": "",
+              "operator": {
+                "type": "object",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "usage-log-web-clima",
+      "name": "Log usage",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        -112
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pa_api_usage"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $json.usageLog.chatId }}",
+            "provider": "={{ $json.usageLog.provider }}",
+            "service": "={{ $json.usageLog.service }}",
+            "inputTokens": "={{ $json.usageLog.inputTokens }}",
+            "outputTokens": "={{ $json.usageLog.outputTokens }}",
+            "costUsd": "={{ $json.usageLog.costUsd }}",
+            "source": "={{ $json.usageLog.source }}",
+            "refId": "={{ $json.usageLog.refId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "type": "string"
+            },
+            {
+              "id": "provider",
+              "displayName": "provider",
+              "type": "string"
+            },
+            {
+              "id": "service",
+              "displayName": "service",
+              "type": "string"
+            },
+            {
+              "id": "inputTokens",
+              "displayName": "inputTokens",
+              "type": "number"
+            },
+            {
+              "id": "outputTokens",
+              "displayName": "outputTokens",
+              "type": "number"
+            },
+            {
+              "id": "costUsd",
+              "displayName": "costUsd",
+              "type": "number"
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "type": "string"
+            },
+            {
+              "id": "refId",
+              "displayName": "refId",
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "00c111f7-9f97-4dfa-ad44-f60f604f825e",
+      "name": "OpenAI Chat Model1",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        -176,
+        224
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "accounts/fireworks/models/deepseek-v4-flash",
+          "mode": "list"
+        },
+        "builtInTools": {},
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "In": {
+      "main": [
+        [
+          {
+            "node": "Web Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Web Agent · Think": {
+      "ai_tool": [
+        [
+          {
+            "node": "Web Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "geocode_city": {
+      "ai_tool": [
+        [
+          {
+            "node": "Web Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "weather_forecast": {
+      "ai_tool": [
+        [
+          {
+            "node": "Web Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "check_website": {
+      "ai_tool": [
+        [
+          {
+            "node": "Web Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "firecrawl_research": {
+      "ai_tool": [
+        [
+          {
+            "node": "Web Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Web Agent": {
+      "main": [
+        [
+          {
+            "node": "Collect usage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect usage": {
+      "main": [
+        [
+          {
+            "node": "Has usage?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has usage?": {
+      "main": [
+        [
+          {
+            "node": "Log usage",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log usage": {
+      "main": [
+        [
+          {
+            "node": "Return",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Web Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
